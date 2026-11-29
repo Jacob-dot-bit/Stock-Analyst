@@ -100,7 +100,7 @@ export const fr: Catalogue = {
 
   // --- Performance approximation caveats (DEVLOG "Decision 3u.47") ---------
   'performance.mintosInterestIncome':
-    'Intérêts et bonus perçus moins frais/taxes depuis le {since}, comptés en résultat réalisé : la valeur est le capital restant dû, sans plus-value latente.',
+    'Intérêts et bonus perçus moins frais/taxes depuis le {since}, comptés en résultat réalisé : la valeur est le capital restant dû, sans plus-value latente. Perf. = ce réalisé rapporté au capital que vous y avez mis.',
   'performance.amundiApproximateGain':
     "Gain approché : part proportionnelle du gain du compte « {account} », basé sur les versements/abondement/intéressement connus depuis {since} — les années non importées ne comptent pas dans ce total, ce qui peut surestimer ce gain.",
   'performance.amundiRealGainSinceSnapshot':
@@ -452,6 +452,13 @@ export const fr: Catalogue = {
   'policy.limits.range': 'Plage',
   'policy.limits.min': 'Min %',
   'policy.limits.max': 'Max %',
+  'policy.limits.current': 'Actuel',
+  'policy.limits.state': 'État',
+  'policy.limits.state.within': 'Dans la plage',
+  'policy.limits.state.over': 'Au-dessus',
+  'policy.limits.state.under': 'En dessous',
+  'policy.limits.targetPlaceholder.account': 'My Trades',
+  'policy.dimension.account': 'Compte',
   'policy.limits.targetPlaceholder.sector': 'Technology',
   'policy.limits.targetPlaceholder.country': 'France',
   'policy.limits.targetPlaceholder.currency': 'USD',

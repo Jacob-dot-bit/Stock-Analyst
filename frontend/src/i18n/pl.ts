@@ -110,7 +110,7 @@ export const pl: Catalogue = {
 
   // --- Performance approximation caveats (DEVLOG "Decision 3u.47") ---------
   'performance.mintosInterestIncome':
-    'Odsetki i bonusy otrzymane minus opłaty/podatki od {since}, liczone jako zrealizowane: wartość to pozostały kapitał, bez niezrealizowanego zysku.',
+    'Odsetki i bonusy otrzymane minus opłaty/podatki od {since}, liczone jako zrealizowane: wartość to pozostały kapitał, bez niezrealizowanego zysku. Zwrot = ten zrealizowany dochód w stosunku do wpłaconego kapitału.',
   'performance.amundiApproximateGain':
     'Zysk przybliżony: proporcjonalny udział w zysku konta „{account}", oparty na znanych wpłatach/dopłatach pracodawcy/udziale w zyskach od {since} — lata, których nie zaimportowano, nie są uwzględnione, co może zawyżać ten wynik.',
   'performance.amundiRealGainSinceSnapshot':
@@ -460,6 +460,13 @@ export const pl: Catalogue = {
   'policy.limits.range': 'Zakres',
   'policy.limits.min': 'Min %',
   'policy.limits.max': 'Maks %',
+  'policy.limits.current': 'Obecnie',
+  'policy.limits.state': 'Stan',
+  'policy.limits.state.within': 'W zakresie',
+  'policy.limits.state.over': 'Powyżej',
+  'policy.limits.state.under': 'Poniżej',
+  'policy.limits.targetPlaceholder.account': 'My Trades',
+  'policy.dimension.account': 'Rachunek',
   'policy.limits.targetPlaceholder.sector': 'Technology',
   'policy.limits.targetPlaceholder.country': 'France',
   'policy.limits.targetPlaceholder.currency': 'USD',

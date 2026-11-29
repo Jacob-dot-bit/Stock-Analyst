@@ -395,8 +395,10 @@ class TestP2PAggregate:
 
         assert position["current_value"] == 5000.0
         assert position["current_unrealized_pl"] == 0.0
-        assert position["current_unrealized_pl_pct"] == 0.0
+        # Perf. = the realised return over the money put in (Step 3u.121).
+        assert position["current_unrealized_pl_pct"] == 6.50
         assert account["unrealized_pl"] == 0.0
+        assert account["unrealized_pl_pct"] == 6.50
         assert account["invested_value"] == 5000.0
         assert account["realized_pl"] == 250.0
         assert body["totals"]["realized_pl"] == 250.0

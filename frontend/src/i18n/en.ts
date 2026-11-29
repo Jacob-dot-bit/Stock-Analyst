@@ -106,7 +106,7 @@ export const en: Catalogue = {
 
   // --- Performance approximation caveats (DEVLOG "Decision 3u.47") ---------
   'performance.mintosInterestIncome':
-    'Interest and bonuses received minus fees/tax since {since}, counted as realised: the value is the principal still owed, with no unrealised gain.',
+    'Interest and bonuses received minus fees/tax since {since}, counted as realised: the value is the principal still owed, with no unrealised gain. Perf. = that realised income over the capital you put in.',
   'performance.amundiApproximateGain':
     'Approximate gain: a proportional share of "{account}"\'s gain, based on known deposits/employer match/profit-sharing since {since} — any year never imported is not counted, which can overstate this figure.',
   'performance.amundiRealGainSinceSnapshot':
@@ -451,6 +451,13 @@ export const en: Catalogue = {
   'policy.limits.range': 'Range',
   'policy.limits.min': 'Min %',
   'policy.limits.max': 'Max %',
+  'policy.limits.current': 'Current',
+  'policy.limits.state': 'Status',
+  'policy.limits.state.within': 'Within range',
+  'policy.limits.state.over': 'Above',
+  'policy.limits.state.under': 'Below',
+  'policy.limits.targetPlaceholder.account': 'My Trades',
+  'policy.dimension.account': 'Account',
   'policy.limits.targetPlaceholder.sector': 'Technology',
   'policy.limits.targetPlaceholder.country': 'France',
   'policy.limits.targetPlaceholder.currency': 'USD',
