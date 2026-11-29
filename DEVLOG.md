@@ -10349,3 +10349,34 @@ Verification: tests on made-up data (gross from net, same-day payments,
 unmatched profit-sharing, a rate drop reported once, ceiling reached and
 not, empty journal, API); full backend suite 1426 passed; on the real journal
 the 2026 figures match the portal's simulator to the cent.
+
+## Step 3u.119 — Mintos interest counted as realised (2026-11-29)
+
+Mintos Core's gain (interest and bonuses received, minus fees and tax
+withheld — Decision 3u.47) was shown as *unrealised*, next to the price
+gains of stocks still held. It is not: that income is paid into the
+account, can be withdrawn, and is taxed the year it is received. It now
+counts as realised.
+
+- `portfolio/valuation.py::realized_by_account`: per account, every closed
+  position once (Step 3u.117) plus the `P2P_INTEREST`/`P2P_FEE` rows. The
+  portfolio's realised total is their sum; each account row carries its own
+  (`AccountTotals.realized_pl`, new "Realised" column).
+- A P2P position whose income is known now has an unrealised result of 0:
+  its value is the principal still owed, at par. Without any income import
+  the result stays unknown, as before (Decision 3u.42).
+- What can still move is the principal sitting in late loans. The
+  Investments export gives, per note, the share of its underlying loans
+  that are late ("Exposition aux prêts en souffrance", a percentage);
+  weighted by `Principal restant` it lands on the arrears the Mintos
+  dashboard shows. Kept on the snapshot and the position (`raw`), shown on
+  the account as an amount at risk — never deducted, every note carries a
+  buyback obligation.
+- Importing again an Investments file already on record keeps the snapshot
+  (deduplicated) and adds its late exposure.
+
+Verification: tests on made-up data (income realised and not unrealised,
+unknown stays unknown, realised split by account, late exposure weighted by
+principal, none without `Principal restant`, re-import of an old snapshot);
+full backend suite passed; replaying the real exports gives a late exposure
+within a few percent of the dashboard's arrears.
