@@ -66,14 +66,14 @@ _REAL_HEADER = [
 ]
 
 
-def _real_shaped_row(principal_restant: float | None) -> list[object]:
+def _real_shaped_row(principal_restant: float | None, late_share: float = 0.0) -> list[object]:
     # "Montant investi" is what first went into the note: always more than
     # what is still outstanding once repayments have come back.
     montant_investi = None if principal_restant is None else principal_restant * 1.5
     return [
         "id-1", "LVX0000TEST1", "30.04.2031", 10.90, 56, "Prêt personnel", "yes", "16.10.2023",
         0.01, 0.01, 1.0, 123456, 5.1, "EUR", principal_restant, montant_investi, "30.04.2024", "Kenya",
-        "Lender", "MS investment", 999999, None, None, 0.0, 0.0, "12345-01",
+        "Lender", "MS investment", 999999, None, None, late_share, 0.0, "12345-01",
     ]
 
 
@@ -86,6 +86,27 @@ class TestParseMintosInvestmentsExport:
         assert result.total_invested == pytest.approx(150.5)
         assert result.positions_found == 2
         assert result.as_of == date(2026, 9, 8)
+
+    def test_late_exposure_is_principal_weighted_by_the_late_share(self):
+        """The column is a percentage of each note's underlying loans that
+        are late; weighted by the note's principal it lands on the arrears
+        the Mintos dashboard shows. Step 3u.119."""
+        rows = [_real_shaped_row(100.0, 50.0), _real_shaped_row(40.0, 100.0), _real_shaped_row(10.0)]
+        content = _workbook(_REAL_HEADER, rows)
+
+        result = parse_mintos_investments_export(content, "Investments-08-09-2026.xlsx")
+
+        assert result.late_exposure == pytest.approx(90.0)
+
+    def test_no_late_exposure_without_principal_restant(self):
+        header = [c for c in _REAL_HEADER if c != "Principal restant"]
+        row = _real_shaped_row(100.0, 50.0)
+        del row[_REAL_HEADER.index("Principal restant")]
+        content = _workbook(header, [row])
+
+        result = parse_mintos_investments_export(content, "Investments-08-09-2026.xlsx")
+
+        assert result.late_exposure is None
 
     def test_a_non_numeric_row_is_skipped_not_a_crash(self):
         rows = [_real_shaped_row(100.0), _real_shaped_row(None)]
@@ -194,6 +215,31 @@ class TestImportMintosInvestmentsFilePersistence:
         assert instrument.not_priceable_reason == "p2p_aggregate"
         snapshot = db.execute(select(Transaction).where(Transaction.type == TxType.P2P_SNAPSHOT)).scalar_one()
         assert snapshot.amount == 8000.00
+
+    def test_late_exposure_reaches_the_position(self, db):
+        parsed = ParsedMintosInvestmentsSnapshot(
+            as_of=date(2026, 9, 8), total_invested=8000.00, late_exposure=600.0, positions_found=500
+        )
+        with patch("app.ingest.service.parse_mintos_investments_export", return_value=parsed):
+            import_mintos_investments_file(db, b"fake", "Investments-08-09-2026.xlsx")
+
+        position = db.execute(select(Position)).scalar_one()
+        assert position.raw == {"late_exposure": 600.0}
+
+    def test_reimporting_an_old_snapshot_adds_its_late_exposure(self, db):
+        """A file imported before Step 3u.119 is kept as it is (dedup) but
+        learns its late exposure when imported again."""
+        before = ParsedMintosInvestmentsSnapshot(as_of=date(2026, 9, 8), total_invested=8000.00, positions_found=500)
+        after = ParsedMintosInvestmentsSnapshot(
+            as_of=date(2026, 9, 8), total_invested=8000.00, late_exposure=600.0, positions_found=500
+        )
+        with patch("app.ingest.service.parse_mintos_investments_export", return_value=before):
+            import_mintos_investments_file(db, b"fake", "Investments-08-09-2026.xlsx")
+        with patch("app.ingest.service.parse_mintos_investments_export", return_value=after):
+            import_mintos_investments_file(db, b"fake", "Investments-08-09-2026.xlsx")
+
+        assert len(db.execute(select(Transaction)).scalars().all()) == 1
+        assert db.execute(select(Position)).scalar_one().raw == {"late_exposure": 600.0}
 
     def test_reimporting_the_same_file_does_not_duplicate(self, db):
         parsed = ParsedMintosInvestmentsSnapshot(as_of=date(2026, 9, 8), total_invested=8000.00, positions_found=500)
