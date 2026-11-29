@@ -1409,7 +1409,7 @@ export const pl: Catalogue = {
   'budget.total': 'Suma',
   'budget.count': 'Liczba',
   'budget.toSort': 'Do przypisania',
-  'budget.toSortHint': 'Wydatki, których żadna reguła nie rozpoznaje. Jedno słowo kluczowe więcej w backend/app/budget/categories.py je przypisze, także wstecz.',
+  'budget.toSortHint': 'Wydatki, których żadna reguła nie rozpoznaje. Linia w data/budget_rules.txt na serwerze (kategoria: SŁOWO, SŁOWO) przypisze je od razu, także wstecz, poza repozytorium.',
   'budget.operations': 'Operacje',
   'budget.allCategories': 'Wszystkie kategorie',
   'budget.period': 'Okres',

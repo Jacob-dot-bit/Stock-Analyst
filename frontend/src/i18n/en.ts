@@ -1393,7 +1393,7 @@ export const en: Catalogue = {
   'budget.total': 'Total',
   'budget.count': 'Count',
   'budget.toSort': 'To sort',
-  'budget.toSortHint': 'Spending no rule recognises. One more keyword in backend/app/budget/categories.py sorts it, past lines included.',
+  'budget.toSortHint': 'Spending no rule recognises. Add a keyword line to data/budget_rules.txt on the server (category: KEYWORD, KEYWORD): it applies at once, past lines included, and stays off the repository.',
   'budget.operations': 'Operations',
   'budget.allCategories': 'All categories',
   'budget.period': 'Period',
