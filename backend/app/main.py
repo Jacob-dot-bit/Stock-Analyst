@@ -19,6 +19,7 @@ from app.routers import (
     corporate_actions,
     discovery,
     dividends,
+    employer_match,
     factors,
     imports,
     insights,
@@ -131,6 +132,7 @@ app.include_router(prediction.router)
 app.include_router(factors.router)
 app.include_router(dividends.router)
 app.include_router(budget.router)
+app.include_router(employer_match.router)
 app.include_router(backup.router)
 app.include_router(corporate_actions.router)
 app.include_router(tax.router)

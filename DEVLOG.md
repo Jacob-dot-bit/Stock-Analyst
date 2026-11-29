@@ -10320,3 +10320,32 @@ from operations, shorter period ignored); full backend suite 1413 passed;
 a fresh import of the real 2026-11-26 exports gives the export's realised
 P&L, Mintos Core equal to the site's figure and the XTB cash equal to the sum
 of each account's operations.
+
+## Step 3u.118 — Employer match from the operations journal (2026-11-29)
+
+Asked so that Hermes can answer "has the match rate changed, or only my
+payment?" without a screenshot of the Amundi portal. The operations journal
+(Step 3u.88) already holds every payment and its match; nothing read them
+together.
+
+`GET /api/employer-match?year=YYYY` (read-only, `app/employer_match/`):
+
+- a payment and its match are the rows of the same day, plan, fund and
+  sub-type, own money on one side (origin `VV`, `RSP`, `INT`), `ABD` on the
+  other; two payments on the same day are one;
+- the journal books the match net of CSG/CRDS (9.7 %); the gross figure,
+  the one the plan's rules and the portal's simulator use, is net / 0.903;
+- per plan: the year's totals, month by month, every year since the first
+  operation; the year's rate counts only the payments that were matched, so
+  unmatched profit-sharing does not drag it down (it is shown apart);
+- `rate_changes`: each time the gross rate of a plan's payments of one kind
+  moves by more than half a point from the previous payment, including to 0;
+- the yearly ceiling is not in any export: `EMPLOYER_MATCH_CEILING_PEG` /
+  `_PERCO` (voluntary payments matched per calendar year). When set, the view
+  gives what can still be paid this year and the match it would bring at the
+  year's last rate.
+
+Verification: tests on made-up data (gross from net, same-day payments,
+unmatched profit-sharing, a rate drop reported once, ceiling reached and
+not, empty journal, API); full backend suite 1426 passed; on the real journal
+the 2026 figures match the portal's simulator to the cent.

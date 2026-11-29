@@ -1837,3 +1837,76 @@ class BudgetOperationsOut(BaseModel):
     as_of: date | None
     since: date | None
     operations: list[BudgetOperationOut]
+
+
+class EmployerMatchTotalsOut(BaseModel):
+    #: The holder's own money paid in (voluntary payments, profit-sharing...).
+    paid: float
+    #: The match as booked in the journal, after CSG/CRDS.
+    match_net: float
+    #: The match before CSG/CRDS, the figure a plan's rules speak of.
+    match_gross: float
+    #: Gross match per euro of the matched payments, in percent.
+    rate: float | None
+    #: Paid in but not matched at all (e.g. profit-sharing in the PEG).
+    unmatched_paid: float
+
+
+class EmployerMatchMonthOut(EmployerMatchTotalsOut):
+    month: str
+
+
+class EmployerMatchYearOut(EmployerMatchTotalsOut):
+    year: int
+
+
+class EmployerMatchCeilingOut(BaseModel):
+    account: str
+    #: Voluntary payments matched per calendar year (EMPLOYER_MATCH_CEILING_*).
+    ceiling: float
+    voluntary_paid: float
+    remaining: float
+    rate: float | None
+    match_left_gross: float | None
+    match_left_net: float | None
+
+
+class EmployerMatchPlanOut(BaseModel):
+    account: str
+    year: EmployerMatchTotalsOut
+    months: list[EmployerMatchMonthOut]
+    years: list[EmployerMatchYearOut]
+    #: None when no ceiling is configured for this plan.
+    ceiling: EmployerMatchCeilingOut | None
+
+
+class EmployerMatchPaymentOut(BaseModel):
+    date: date
+    account: str
+    fund: str
+    #: Origin of the own money: VV voluntary, RSP profit-sharing, INT incentive.
+    kind: str
+    paid: float
+    match_net: float
+    match_gross: float
+    rate: float | None
+
+
+class EmployerMatchRateChangeOut(BaseModel):
+    date: date
+    account: str
+    kind: str
+    fund: str
+    paid: float
+    rate_before: float
+    rate_after: float
+
+
+class EmployerMatchOut(BaseModel):
+    #: Last operation of the imported journal: nothing after it is known.
+    as_of: date | None
+    year: int
+    social_charges: float
+    plans: list[EmployerMatchPlanOut]
+    payments: list[EmployerMatchPaymentOut]
+    rate_changes: list[EmployerMatchRateChangeOut]

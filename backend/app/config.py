@@ -146,6 +146,12 @@ class Settings(BaseSettings):
     auth_lockout_minutes: int = 15
     auth_failure_delay_s: float = 1.0
 
+    # --- Employer match (app/employer_match/) ---
+    # Voluntary payments a plan matches per calendar year, from the plan's
+    # own rules (not in any export). Unset: no "remaining before the ceiling".
+    employer_match_ceiling_peg: float | None = None
+    employer_match_ceiling_perco: float | None = None
+
     @field_validator(
         "twelvedata_api_key",
         "fmp_api_key",
