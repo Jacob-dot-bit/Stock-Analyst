@@ -10,7 +10,9 @@ import type {
 import { rangeLabel } from '../format'
 import { useI18n } from '../i18n'
 
-const LIMIT_DIMENSIONS: PersonalPolicyLimitDimension[] = ['line', 'sector', 'country', 'currency', 'category', 'account', 'declared_valuation']
+// `category` limits are the allocation targets: they are set and shown in the
+// "Cibles d'allocation" table, not here (DEVLOG 3u.122).
+const LIMIT_DIMENSIONS: PersonalPolicyLimitDimension[] = ['line', 'sector', 'country', 'currency', 'account', 'declared_valuation']
 
 //: "line" and "declared_valuation" apply uniformly (no specific target to name).
 const DIMENSIONS_WITHOUT_TARGET = new Set<PersonalPolicyLimitDimension>(['line', 'declared_valuation'])
@@ -53,7 +55,7 @@ function isPolicyEmpty(policy: PersonalPolicy): boolean {
  * The user's own, self-declared investment policy — objective, horizon,
  * liquidity need, risk tolerance, and personal concentration limits.
  * Purely descriptive throughout: comparisons against the current
- * portfolio ("gaps") are stated as facts, never as a suggestion to buy or
+ * portfolio (the Current/State columns) are stated as facts, never as a suggestion to buy or
  * sell anything, matching the score/allocation posture used everywhere
  * else in this app. Placed on the Portfolio page, next to allocation and
  * breakdown — this is portfolio strategy, not a data-administration
@@ -63,7 +65,6 @@ export function PersonalPolicyPanel() {
   const { t, formatNumber, formatDate } = useI18n()
   const [policy, setPolicy] = useState<PersonalPolicy | null>(null)
   const [limits, setLimits] = useState<PersonalPolicyLimit[] | null>(null)
-  const [gaps, setGaps] = useState<PersonalPolicyGap[] | null>(null)
   const [status, setStatus] = useState<PersonalPolicyGap[]>([])
   const [error, setError] = useState<string | null>(null)
 
@@ -84,13 +85,11 @@ export function PersonalPolicyPanel() {
     Promise.all([
       api.getPersonalPolicy(),
       api.getPersonalPolicyLimits(),
-      api.getPersonalPolicyGaps(),
       api.getPersonalPolicyLimitStatus().catch(() => [] as PersonalPolicyGap[]),
     ])
-      .then(([p, l, g, st]) => {
+      .then(([p, l, st]) => {
         setPolicy(p)
-        setLimits(l)
-        setGaps(g)
+        setLimits(l.filter((limit) => limit.dimension !== 'category'))
         setStatus(st)
       })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
@@ -151,7 +150,7 @@ export function PersonalPolicyPanel() {
   }
 
   if (error) return <div className="card notice error">{error}</div>
-  if (policy === null || limits === null || gaps === null) return null
+  if (policy === null || limits === null) return null
 
   const objectiveLabels = [
     policy.objective_growth ? t('policy.objective.growth') : null,
@@ -395,6 +394,9 @@ export function PersonalPolicyPanel() {
               })}
             </tbody>
           </table>
+          {status.some((s) => s.state !== 'within' && s.dimension !== 'category') && (
+            <p className="muted section-desc">{t('policy.gaps.disclaimer')}</p>
+          )}
         </div>
       )}
 
@@ -453,35 +455,6 @@ export function PersonalPolicyPanel() {
       </div>
       {limitError && <div className="notice error">{limitError}</div>}
 
-      {limits.length > 0 && (
-        <div style={{ marginTop: '0.9rem' }}>
-          {gaps.length === 0 ? (
-            <p className="muted section-desc">
-              {t('policy.gaps.allWithin')}
-            </p>
-          ) : (
-            <>
-              <p className="muted section-desc">
-                {t('policy.gaps.disclaimer')}
-              </p>
-              <ul className="attention-list">
-                {gaps.map((gap, i) => (
-                  <li key={`${gap.limit_id}-${gap.target ?? ''}-${i}`} className="attention-item warning">
-                    {t(`policy.dimension.${gap.dimension}`)}
-                    {gap.target ? ` — ${gap.target}` : ''}
-                    {': '}
-                    {formatNumber(gap.current_pct, 1)}% (
-                    <span className={`tag ${gap.state === 'over' ? 'unresolved' : 'neutral'}`}>
-                      {t(`allocation.state.${gap.state}`)}
-                    </span>{' '}
-                    {t('policy.gaps.yourLimit', { range: rangeLabel(gap.min_pct, gap.max_pct, (v) => formatNumber(v, 1)) })})
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
     </div>
   )
 }
