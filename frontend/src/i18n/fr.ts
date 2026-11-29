@@ -471,7 +471,6 @@ export const fr: Catalogue = {
   'policy.dimension.category': "Type d'actif",
   'policy.dimension.declared_valuation': 'Valorisations déclarées',
 
-  'policy.gaps.allWithin': 'Toutes vos limites personnelles sont respectées actuellement.',
   'policy.gaps.disclaimer': "Ces constats ne constituent pas une suggestion d'achat ou de vente.",
   'policy.gaps.yourLimit': 'votre limite : {range}',
 
@@ -538,7 +537,7 @@ export const fr: Catalogue = {
   'transactions.summary.netDividends': 'Dividendes nets',
   'transactions.summary.grossAndTax': 'Bruts {gross} · retenue à la source {tax}',
   'transactions.summary.fees': 'Frais totaux',
-  'transactions.summary.realizedPl': 'P&L réalisé',
+  'transactions.summary.realizedPl': 'Gains des ventes clôturées',
   'transactions.summary.effectSplit': 'Effet titre {instrument} · Devise & frais {currency}',
   'transactions.summary.effectCoverage':
     '({resolved} sur {total} trades clôturés — les autres, surtout des CFD, n’ont pas de taux de conversion à répartir)',

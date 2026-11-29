@@ -470,7 +470,6 @@ export const en: Catalogue = {
   'policy.dimension.category': 'Asset type',
   'policy.dimension.declared_valuation': 'Declared valuations',
 
-  'policy.gaps.allWithin': 'All your personal limits are currently satisfied.',
   'policy.gaps.disclaimer': 'These are facts, not a suggestion to buy or sell anything.',
   'policy.gaps.yourLimit': 'your limit: {range}',
 
@@ -537,7 +536,7 @@ export const en: Catalogue = {
   'transactions.summary.netDividends': 'Net dividends',
   'transactions.summary.grossAndTax': 'Gross {gross} · withholding tax {tax}',
   'transactions.summary.fees': 'Total fees',
-  'transactions.summary.realizedPl': 'Realised P&L',
+  'transactions.summary.realizedPl': 'Closed-trade gains',
   'transactions.summary.effectSplit': 'Instrument effect {instrument} · Currency & fees {currency}',
   'transactions.summary.effectCoverage':
     '({resolved} of {total} closed trades — the rest, mostly CFDs, have no conversion-rate data to split)',
