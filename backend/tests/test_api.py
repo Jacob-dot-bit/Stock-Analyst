@@ -462,6 +462,37 @@ class TestP2PAggregate:
         assert body["totals"]["realized_pl"] == 75.0
         assert body["totals"]["unrealized_pl"] == 20.0
 
+    def test_overlapping_pdf_and_statement_income_is_counted_once(self, client):
+        """A quarterly PDF and the account statement both write income rows
+        for the same period; the realised figure is the one the statement
+        import reconciled (`broker_net_pl`), not their sum. Step 3u.120."""
+        instrument = Instrument(
+            broker_symbol="MINTOS-CORE-P2P", category="P2P", not_priceable_reason="p2p_aggregate", currency="EUR"
+        )
+        _seed(client, [instrument])
+        _seed(
+            client,
+            [
+                Position(
+                    instrument_id=instrument.id, source="IMPORT", account="Mintos Core P2P",
+                    quantity=1, avg_price=5000.0, broker_market_value=5000.0, broker_net_pl=100.0, currency="EUR",
+                ),
+                Transaction(
+                    type="P2P_INTEREST", account="Mintos Core P2P", amount=60.0, external_id="pdf-q1",
+                    executed_at=datetime(2025, 3, 31), instrument_id=instrument.id,
+                ),
+                Transaction(
+                    type="P2P_INTEREST", account="Mintos Core P2P", amount=100.0, external_id="csv-2025",
+                    executed_at=datetime(2025, 12, 31), instrument_id=instrument.id,
+                ),
+            ],
+        )
+
+        body = client.get("/api/portfolio").json()
+
+        assert {a["account"]: a for a in body["accounts"]}["Mintos Core P2P"]["realized_pl"] == 100.0
+        assert body["totals"]["realized_pl"] == 100.0
+
     def test_p2p_value_still_counts_toward_portfolio_and_account_totals(self, client):
         """Real bug found live 2026-09-07: `aggregate()` excluded a position
         from *every* total (not just the P&L sum) whenever its P&L was

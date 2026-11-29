@@ -10380,3 +10380,17 @@ unknown stays unknown, realised split by account, late exposure weighted by
 principal, none without `Principal restant`, re-import of an old snapshot);
 full backend suite passed; replaying the real exports gives a late exposure
 within a few percent of the dashboard's arrears.
+
+## Step 3u.120 — Mintos income counted once in the realised result (2026-11-29)
+
+Right after 3u.119 went live, the realised figure for Mintos Core came out
+well above the gain it replaced in the unrealised column. `realized_by_account`
+summed every `P2P_INTEREST`/`P2P_FEE` row, but the quarterly PDF importer
+and the account-statement importer both write rows for the same periods;
+only the statement import reconciles them (`broker_net_pl` = everything
+before the file's own range + the file). The realised figure now takes
+that reconciled `broker_net_pl` per P2P position, so moving the income
+from unrealised to realised leaves the total unchanged.
+
+Verification: test with a PDF row and a statement row covering the same
+period (counted once); full backend suite passed.
