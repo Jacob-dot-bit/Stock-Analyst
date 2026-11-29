@@ -10446,5 +10446,5 @@ Verification: frontend `tsc -b` and oxlint clean; no backend change.
 The "To sort" card on the Budget page said to add a keyword to
 `backend/app/budget/categories.py`. That file is in the public
 repository, and the keywords that sort these lines are shop and payee
-names. The hint now points to `data/budget_rules.txt` (3u.94, gitignored,
+names. The hint now points to `data/budget_rules.txt` (gitignored,
 re-read when it changes). Text only, in the three languages.
