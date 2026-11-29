@@ -54,11 +54,11 @@ def _seed(rows):
     return rows
 
 
-def held_instrument(symbol: str, *, currency: str = "EUR", sector: str | None = None, category: str = "STOCK", quantity: float = 1, price: float = 100.0) -> Instrument:
+def held_instrument(symbol: str, *, currency: str = "EUR", sector: str | None = None, category: str = "STOCK", quantity: float = 1, price: float = 100.0, account: str | None = None) -> Instrument:
     instrument = Instrument(broker_symbol=symbol, category=category, currency=currency, sector=sector)
     _seed([instrument])
     bar = PriceBar(instrument_id=instrument.id, bar_date=date.today() - timedelta(days=1), close=price, provider="test")
-    position = Position(instrument_id=instrument.id, source="MANUAL", quantity=quantity, avg_price=price)
+    position = Position(instrument_id=instrument.id, source="MANUAL", quantity=quantity, avg_price=price, account=account)
     _seed([bar, position])
     return instrument
 
@@ -223,3 +223,50 @@ class TestPolicyGaps:
         assert dimensions == {"line", "sector"}
         # Two positions each over the 10% line cap.
         assert len([g for g in gaps if g["dimension"] == "line"]) == 2
+
+
+class TestPolicyLimitStatus:
+    """Every configured limit with its current share, "within" included, so
+    a rule that holds is visible too. Step 3u.121."""
+
+    def test_account_band_within_is_listed(self, client):
+        held_instrument("AAA.US", quantity=2, price=100.0, account="My Trades")
+        held_instrument("BBB.FR", quantity=8, price=100.0, account="PEA")
+        client.post(
+            "/api/portfolio/policy/limits",
+            json={"dimension": "account", "target": "My Trades", "min_pct": 10, "max_pct": 20},
+        )
+
+        rows = client.get("/api/portfolio/policy/limits/status").json()
+
+        assert len(rows) == 1
+        assert rows[0]["dimension"] == "account"
+        assert rows[0]["target"] == "My Trades"
+        assert rows[0]["current_pct"] == 20.0
+        assert rows[0]["state"] == "within"
+        assert client.get("/api/portfolio/policy/gaps").json() == []
+
+    def test_account_over_its_band_is_a_gap(self, client):
+        held_instrument("AAA.US", quantity=3, price=100.0, account="My Trades")
+        held_instrument("BBB.FR", quantity=7, price=100.0, account="PEA")
+        client.post(
+            "/api/portfolio/policy/limits",
+            json={"dimension": "account", "target": "My Trades", "min_pct": 10, "max_pct": 20},
+        )
+
+        gaps = client.get("/api/portfolio/policy/gaps").json()
+
+        assert [(g["target"], g["state"], g["gap_pct"]) for g in gaps] == [("My Trades", "over", 10.0)]
+
+    def test_line_limit_within_shows_the_largest_line(self, client):
+        held_instrument("AAA.FR", quantity=6, price=100.0)
+        held_instrument("BBB.FR", quantity=4, price=100.0)
+        client.post("/api/portfolio/policy/limits", json={"dimension": "line", "max_pct": 70})
+
+        rows = client.get("/api/portfolio/policy/limits/status").json()
+
+        assert [(r["target"], r["current_pct"], r["state"]) for r in rows] == [("AAA.FR", 60.0, "within")]
+
+    def test_account_limit_requires_a_target(self, client):
+        response = client.post("/api/portfolio/policy/limits", json={"dimension": "account", "max_pct": 20})
+        assert response.status_code == 422

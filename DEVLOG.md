@@ -10394,3 +10394,28 @@ from unrealised to realised leaves the total unchanged.
 
 Verification: test with a PDF row and a statement row covering the same
 period (counted once); full backend suite passed.
+
+## Step 3u.121 — Rules visible, Mintos return in Perf. (2026-11-29)
+
+Two things the portfolio page did not show.
+
+1. **A rule that holds was invisible.** `/policy/gaps` returns breaches
+   only, so a satellite brokerage account kept within its band showed
+   nothing at all, and the rule itself only lived as free text tacked onto
+   the objective line.
+   - New limit dimension `account` (target = the account name): an
+     account's share of the portfolio, e.g. "My Trades" 10–20 %.
+   - `GET /api/portfolio/policy/limits/status`: every configured limit with
+     its current share and state, `within` included. A `line` limit gives
+     the breaching positions, or the largest one when all are within.
+     `/policy/gaps` is that list without the `within` rows, unchanged.
+   - The limits table shows "Current" and "Status" columns; the policy's
+     free note gets its own full-width line.
+2. **Mintos Core showed 0 % in Perf.** Since 3u.119 its income is realised
+   and nothing is unrealised. Its Perf. is now that realised income over
+   the money it took (`broker_net_pl_pct`), for the position and for the
+   account row; the unrealised amount stays 0.
+
+Verification: tests on made-up data (account band within and over, line
+limit within shows the largest line, account needs a target, Mintos Perf.);
+full backend suite passed; frontend `tsc -b` clean.

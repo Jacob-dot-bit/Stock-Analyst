@@ -145,11 +145,15 @@ def position_figures(
     # apart (`AccountTotals.late_exposure`), as a risk, never deducted.
     if instrument.category == "P2P":
         value = position.broker_market_value
+        # Its performance is that realised income over the money it took
+        # (`broker_net_pl_pct`, value net of the income): the return the
+        # account actually gave, shown in the Perf. column (Step 3u.121).
         known = value is not None and position.broker_net_pl is not None
+        pct = position.broker_net_pl_pct if known else None
         return (
             round(value, 2) if value is not None else None,
             0.0 if known else None,
-            0.0 if known else None,
+            round(pct, 2) if pct is not None else None,
             None,
             "broker",
         )
@@ -338,6 +342,14 @@ def compute_account_totals(
             valuation_notes[0] if valuation_notes else None,
         )
 
+        # A P2P-only account (Mintos Core): its Perf. is the realised return
+        # of its position, not 0 / value (Step 3u.121).
+        p2p_pct = [
+            figures[p.id][2]
+            for p in account_positions
+            if p.instrument.category == "P2P" and figures[p.id][2] is not None
+        ]
+        p2p_only = len(p2p_pct) == 1 and all(p.instrument.category == "P2P" for p in account_positions)
         late = [
             p.raw["late_exposure"]
             for p in account_positions
@@ -352,7 +364,9 @@ def compute_account_totals(
                 market_value=round(market_value, 2) if counted else None,
                 invested_value=round(invested, 2) if counted and invested is not None else None,
                 unrealized_pl=round(unrealized, 2) if counted and unrealized is not None else None,
-                unrealized_pl_pct=round(unrealized / invested * 100, 2)
+                unrealized_pl_pct=p2p_pct[0]
+                if p2p_only
+                else round(unrealized / invested * 100, 2)
                 if counted and unrealized is not None and invested
                 else None,
                 performance_note=note,
