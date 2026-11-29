@@ -479,7 +479,6 @@ export const pl: Catalogue = {
   'policy.dimension.category': 'Typ aktywa',
   'policy.dimension.declared_valuation': 'Wartości zadeklarowane',
 
-  'policy.gaps.allWithin': 'Wszystkie Twoje limity osobiste są obecnie zachowane.',
   'policy.gaps.disclaimer': 'To stwierdzenia faktów, a nie sugestia kupna lub sprzedaży.',
   'policy.gaps.yourLimit': 'Twój limit: {range}',
 
@@ -547,7 +546,7 @@ export const pl: Catalogue = {
   'transactions.summary.netDividends': 'Dywidendy netto',
   'transactions.summary.grossAndTax': 'Brutto {gross} · podatek u źródła {tax}',
   'transactions.summary.fees': 'Łączne opłaty',
-  'transactions.summary.realizedPl': 'Zrealizowany zysk/strata',
+  'transactions.summary.realizedPl': 'Zysk z zamkniętych transakcji',
   'transactions.summary.effectSplit': 'Efekt instrumentu {instrument} · Waluta i opłaty {currency}',
   'transactions.summary.effectCoverage':
     '({resolved} z {total} zamkniętych transakcji — pozostałe, głównie CFD, nie mają kursu przeliczeniowego do podziału)',

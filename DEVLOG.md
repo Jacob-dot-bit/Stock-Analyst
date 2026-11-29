@@ -10419,3 +10419,24 @@ Two things the portfolio page did not show.
 Verification: tests on made-up data (account band within and over, line
 limit within shows the largest line, account needs a target, Mintos Perf.);
 full backend suite passed; frontend `tsc -b` clean.
+
+## Step 3u.122 — One place per figure (2026-11-29)
+
+Since 3u.121 the limits table shows each limit's current share, and some
+figures ended up on screen twice.
+
+1. **Allocation targets listed twice.** Targets are stored as `category`
+   limits (3u.97), so the policy limits table repeated the "Allocation
+   targets" table, both editable. The limits table and its dimension list
+   no longer show `category`; targets are only set in their own table.
+   The API is unchanged.
+2. **Breaches listed twice.** The list under the limits table repeated
+   what the Status column now says. Removed; the "facts, not advice"
+   note stays under the table when a limit is breached. The weekly page
+   still lists breaches.
+3. **Two different "realised P&L".** The portfolio total includes Mintos
+   income (3u.119); the transactions summary only counts closed trades
+   and follows the filters. The latter is now labelled "Closed-trade
+   gains".
+
+Verification: frontend `tsc -b` and oxlint clean; no backend change.
