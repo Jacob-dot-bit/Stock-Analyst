@@ -654,6 +654,11 @@ def _recompute_mintos_p2p_position(db: Session, instrument: Instrument, batch: I
             # earliest-known date used for `opened_at`. See DEVLOG
             # "Decision 3u.50".
             value_as_of=latest.executed_at.date(),
+            # Principal in late loans as of the same snapshot (Investments
+            # export only; a quarterly PDF has none). Step 3u.119.
+            raw={"late_exposure": late}
+            if (late := (latest.raw or {}).get("late_exposure")) is not None
+            else None,
             import_batch_id=batch.id,
         )
     )
@@ -845,9 +850,25 @@ def import_mintos_investments_file(
             amount=parsed.total_invested,
             comment=f"Encours (principal restant) déclaré par Mintos au {parsed.as_of.isoformat()} "
             f"(export « Investments », {parsed.positions_found} prêts fractionnés)",
-            raw={"as_of": parsed.as_of.isoformat(), "positions_found": parsed.positions_found, "source": "investments_export"},
+            raw={
+                "as_of": parsed.as_of.isoformat(),
+                "positions_found": parsed.positions_found,
+                "source": "investments_export",
+                "late_exposure": parsed.late_exposure,
+            },
         )
         db.flush()  # autoflush is off — the snapshot just added must be visible to the SELECT below
+        # The same file imported again before this field existed: the
+        # snapshot is kept (deduplicated) but learns its late exposure.
+        snapshot = db.execute(
+            select(Transaction).where(
+                Transaction.external_id == f"mintos-p2p-investments-{as_of_key}-snapshot",
+                Transaction.type == TxType.P2P_SNAPSHOT,
+            )
+        ).scalar_one_or_none()
+        if snapshot is not None and (snapshot.raw or {}).get("late_exposure") != parsed.late_exposure:
+            snapshot.raw = {**(snapshot.raw or {}), "late_exposure": parsed.late_exposure}
+            db.flush()
         _recompute_mintos_p2p_position(db, p2p_instrument, batch)
         batch.positions_found = 1
 

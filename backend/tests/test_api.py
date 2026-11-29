@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
-from app.models import Instrument, Position
+from app.models import Instrument, Position, Transaction
 
 
 @pytest.fixture
@@ -344,14 +344,12 @@ class TestP2PAggregate:
         assert position["current_value"] == 4500.00
         assert position["current_unrealized_pl"] is None
 
-    def test_a_separately_computed_broker_net_pl_is_passed_through(self, client):
-        """The one deliberate exception to "P2P never gets a P&L": when
-        something *else* (`import_mintos_transactions_file` — DEVLOG
-        "Decision 3u.47") has already computed a real, non-fabricated gain
-        (cumulative interest earned) and stored it on `broker_net_pl`, it
-        must surface exactly like any other category's — the guard above is
-        specifically about never *deriving* one from `avg_price`, not about
-        ignoring a real figure that arrived through a different path."""
+    def test_interest_income_is_realised_not_unrealised(self, client):
+        """`broker_net_pl` (cumulative interest earned, from
+        `import_mintos_transactions_file` — DEVLOG "Decision 3u.47") is
+        income already paid out and taxed: realised. Once it is known the
+        position has nothing unrealised (its value is principal at par) and
+        the income shows in the realised total instead. Step 3u.119."""
         instrument = Instrument(
             broker_symbol="MINTOS-CORE-P2P",
             category="P2P",
@@ -377,15 +375,92 @@ class TestP2PAggregate:
             ],
         )
 
-        position = client.get("/api/portfolio").json()["positions"][0]
+        _seed(
+            client,
+            [
+                Transaction(
+                    type="P2P_INTEREST", account="Mintos Core P2P", amount=270.0,
+                    executed_at=datetime(2025, 12, 31), instrument_id=instrument.id,
+                ),
+                Transaction(
+                    type="P2P_FEE", account="Mintos Core P2P", amount=-20.0,
+                    executed_at=datetime(2025, 12, 31), instrument_id=instrument.id,
+                ),
+            ],
+        )
+
+        body = client.get("/api/portfolio").json()
+        position = body["positions"][0]
+        account = {a["account"]: a for a in body["accounts"]}["Mintos Core P2P"]
 
         assert position["current_value"] == 5000.0
-        assert position["current_unrealized_pl"] == 250.0
-        assert position["current_unrealized_pl_pct"] == 6.50
+        assert position["current_unrealized_pl"] == 0.0
+        assert position["current_unrealized_pl_pct"] == 0.0
+        assert account["unrealized_pl"] == 0.0
+        assert account["invested_value"] == 5000.0
+        assert account["realized_pl"] == 250.0
+        assert body["totals"]["realized_pl"] == 250.0
         assert position["performance_note"] == {
             "code": "performance.mintosInterestIncome",
             "params": {"since": "2024-06-30"},
         }
+
+    def test_late_exposure_is_shown_on_the_account_not_deducted(self, client):
+        instrument = Instrument(
+            broker_symbol="MINTOS-CORE-P2P", category="P2P", not_priceable_reason="p2p_aggregate", currency="EUR"
+        )
+        _seed(client, [instrument])
+        _seed(
+            client,
+            [
+                Position(
+                    instrument_id=instrument.id, source="IMPORT", account="Mintos Core P2P",
+                    quantity=1, avg_price=5000.0, broker_market_value=5000.0, broker_net_pl=250.0,
+                    raw={"late_exposure": 600.0}, currency="EUR",
+                )
+            ],
+        )
+
+        account = {a["account"]: a for a in client.get("/api/portfolio").json()["accounts"]}["Mintos Core P2P"]
+
+        assert account["market_value"] == 5000.0
+        assert account["late_exposure"] == 600.0
+
+    def test_realised_result_is_split_by_account(self, client):
+        stock = Instrument(broker_symbol="TEST.US", category="STOCK", currency="EUR")
+        p2p = Instrument(
+            broker_symbol="MINTOS-CORE-P2P", category="P2P", not_priceable_reason="p2p_aggregate", currency="EUR"
+        )
+        _seed(client, [stock, p2p])
+        _seed(
+            client,
+            [
+                Position(
+                    instrument_id=stock.id, source="IMPORT", account="My Trades",
+                    quantity=1, avg_price=100.0, broker_market_value=120.0, broker_net_pl=20.0, currency="EUR",
+                ),
+                Position(
+                    instrument_id=p2p.id, source="IMPORT", account="Mintos Core P2P",
+                    quantity=1, avg_price=1000.0, broker_market_value=1000.0, broker_net_pl=30.0, currency="EUR",
+                ),
+                Transaction(
+                    type="CLOSED_TRADE", account="My Trades", amount=45.0, external_id="close-1",
+                    executed_at=datetime(2026, 3, 1), instrument_id=stock.id,
+                ),
+                Transaction(
+                    type="P2P_INTEREST", account="Mintos Core P2P", amount=30.0,
+                    executed_at=datetime(2025, 12, 31), instrument_id=p2p.id,
+                ),
+            ],
+        )
+
+        body = client.get("/api/portfolio").json()
+        accounts = {a["account"]: a for a in body["accounts"]}
+
+        assert accounts["My Trades"]["realized_pl"] == 45.0
+        assert accounts["Mintos Core P2P"]["realized_pl"] == 30.0
+        assert body["totals"]["realized_pl"] == 75.0
+        assert body["totals"]["unrealized_pl"] == 20.0
 
     def test_p2p_value_still_counts_toward_portfolio_and_account_totals(self, client):
         """Real bug found live 2026-09-07: `aggregate()` excluded a position

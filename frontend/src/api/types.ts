@@ -130,6 +130,12 @@ export interface AccountTotals {
    * statement figure even when its P&L is unknown (Mintos) or vice versa.
    * Render with `t(note.code, note.params)`. See DEVLOG "Decision 3u.50". */
   valuation_note: ApiMessage | null
+  /** Realised result of this account: closed positions, plus P2P interest
+   * received net of fees and tax. null when nothing was realised there. */
+  realized_pl: number | null
+  /** P2P only: principal currently in late loans — a risk on the value,
+   * not a loss already counted. See DEVLOG "Step 3u.119". */
+  late_exposure: number | null
 }
 
 export interface PortfolioTotals {
@@ -139,8 +145,8 @@ export interface PortfolioTotals {
   invested_value: number | null
   unrealized_pl: number | null
   unrealized_pl_pct: number | null
-  /** Sum of every closed trade's net P&L — independent of market_value/
-   * unrealized_pl (completed round trips, not currently-held positions). */
+  /** Every closed position's net P&L plus P2P interest received net of
+   * fees and tax — independent of market_value/unrealized_pl. */
   realized_pl: number | null
   has_incomplete_data: boolean
   excluded_positions: number

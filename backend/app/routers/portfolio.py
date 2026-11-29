@@ -48,6 +48,7 @@ from app.portfolio.valuation import (
     DECLARED_VALUE_FRESHNESS_DAYS,
     DECLARED_VALUE_PROVIDER_NAME,
     compute_account_totals,
+    realized_by_account,
     compute_figures,
     compute_totals,
     declared_valuation_note,
@@ -101,7 +102,6 @@ from app.schemas import (
     ValueHistoryOut,
     ValueHistoryPointOut,
 )
-from app.tax.gains import broker_closed_trades
 from app.symbols.duplicates import backfill_figis, backfill_isins, find_figi_duplicates
 
 #: Dimensions the breakdown endpoint can group by, and the Instrument attribute each
@@ -125,10 +125,13 @@ def _build_portfolio_out(
     base_currency = get_settings().base_currency
     figures = compute_figures(db, positions, base_currency, live_quotes)
     totals = compute_totals(positions, base_currency, figures)
-    # Each closed position once: XTB lists a CFD's close both as a closed
-    # position and as a "Close trade" cash operation (Step 3u.117).
-    closed = db.execute(select(Transaction).where(Transaction.type == TxType.CLOSED_TRADE)).scalars().all()
-    totals.realized_pl = round(sum(tx.amount for tx in broker_closed_trades(closed)), 2) if closed else None
+    # Closed positions (each once, Step 3u.117) and P2P interest received
+    # (Step 3u.119), per account.
+    realized = realized_by_account(db)
+    totals.realized_pl = round(sum(realized.values()), 2) if realized else None
+    accounts = compute_account_totals(positions, figures)
+    for account in accounts:
+        account.realized_pl = realized.get(account.account)
 
     positions_out = []
     any_stale_declared_valuation = False
@@ -158,7 +161,7 @@ def _build_portfolio_out(
 
     return PortfolioOut(
         totals=totals,
-        accounts=compute_account_totals(positions, figures),
+        accounts=accounts,
         positions=positions_out,
         unresolved_symbols=[InstrumentOut.model_validate(i) for i in unresolved],
         last_import_at=last_batch.imported_at if last_batch else None,

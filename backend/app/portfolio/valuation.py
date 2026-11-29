@@ -16,9 +16,10 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
 from app.messages import Message, PerformanceNote, ValuationNote
-from app.models import Instrument, LastQuote, Position, PriceBar, Source
+from app.models import Instrument, LastQuote, Position, PriceBar, Source, Transaction, TxType
 from app.prices.fx_service import get_rate as get_fx_rate
 from app.schemas import AccountTotals, MessageOut, PortfolioTotals
+from app.tax.gains import broker_closed_trades
 
 #: One position's up-to-date value, P&L, P&L%, price (instrument currency) and
 #: price_source ('live' | 'cached' | 'broker').
@@ -134,14 +135,21 @@ def position_figures(
     # passed through as-is rather than re-derived from `avg_price`/quantity
     # (DEVLOG "Decision 3u.47"). Checked ahead of the normal price-
     # resolution path since this category is also always `not_priceable`.
+    #
+    # Step 3u.119: that income is paid into the account, can be withdrawn
+    # and is taxed the year it is received — it is *realised*, and is now
+    # counted in `realized_by_account` instead. Once that income is known,
+    # the value is the principal still owed at par: nothing is unrealised,
+    # 0 rather than unknown. Before any income import the gain stays
+    # unknown, as before. The principal sitting in late loans is shown
+    # apart (`AccountTotals.late_exposure`), as a risk, never deducted.
     if instrument.category == "P2P":
         value = position.broker_market_value
-        pl = position.broker_net_pl
-        pl_pct = position.broker_net_pl_pct
+        known = value is not None and position.broker_net_pl is not None
         return (
             round(value, 2) if value is not None else None,
-            round(pl, 2) if pl is not None else None,
-            round(pl_pct, 2) if pl_pct is not None else None,
+            0.0 if known else None,
+            0.0 if known else None,
             None,
             "broker",
         )
@@ -330,9 +338,16 @@ def compute_account_totals(
             valuation_notes[0] if valuation_notes else None,
         )
 
+        late = [
+            p.raw["late_exposure"]
+            for p in account_positions
+            if p.instrument.category == "P2P" and isinstance(p.raw, dict) and p.raw.get("late_exposure") is not None
+        ]
+
         results.append(
             AccountTotals(
                 account=account,
+                late_exposure=round(sum(late), 2) if late else None,
                 positions_count=len(account_positions),
                 market_value=round(market_value, 2) if counted else None,
                 invested_value=round(invested, 2) if counted and invested is not None else None,
@@ -384,3 +399,20 @@ def weight_buckets(
         label = getattr(p.instrument, attribute, None) or "UNKNOWN"
         buckets[label] += value
     return dict(buckets)
+
+
+def realized_by_account(db: Session) -> dict[str, float]:
+    """Realised result per account: each closed position once (XTB lists a
+    CFD's close twice — Step 3u.117), plus P2P interest and bonus received
+    net of fees and tax withheld (Mintos). Step 3u.119.
+    """
+    realized: dict[str, float] = defaultdict(float)
+    closed = db.execute(select(Transaction).where(Transaction.type == TxType.CLOSED_TRADE)).scalars().all()
+    for tx in broker_closed_trades(closed):
+        realized[tx.account or "—"] += tx.amount
+    p2p = db.execute(
+        select(Transaction).where(Transaction.type.in_([TxType.P2P_INTEREST, TxType.P2P_FEE]))
+    ).scalars()
+    for tx in p2p:
+        realized[tx.account or "—"] += tx.amount
+    return {account: round(amount, 2) for account, amount in realized.items()}

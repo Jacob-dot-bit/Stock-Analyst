@@ -60,6 +60,10 @@ _VALUE_COLUMN = "Principal restant"
 _FALLBACK_VALUE_COLUMN = "Montant investi"
 #: Only the "Finished investments" export (closed notes) has this column.
 _FINISHED_COLUMN = "Terminés"
+#: Share of each note's underlying loans that are late, in percent (0-100).
+#: Weighted by the note's ``Principal restant``, the total lands on the
+#: arrears the Mintos dashboard shows (Step 3u.119).
+_LATE_EXPOSURE_COLUMN = "Exposition aux prêts en souffrance"
 
 #: Columns of the "account-statement" export (every transaction, see
 #: `mintos_transactions_import.py`). Both exports are .xlsx and sit next to
@@ -72,6 +76,9 @@ _ACCOUNT_STATEMENT_COLUMNS = {"Mouvement", "Type de paiement", "Turnover", "Paym
 class ParsedMintosInvestmentsSnapshot:
     as_of: date | None = None
     total_invested: float | None = None
+    #: Principal sitting in late loans, in EUR. `None` when the export has
+    #: no late-exposure column (or is valued on the fallback column).
+    late_exposure: float | None = None
     positions_found: int = 0
     warnings: list[Message] = field(default_factory=list)
 
@@ -131,7 +138,13 @@ def parse_mintos_investments_export(content: bytes, filename: str) -> ParsedMint
     result.as_of = as_of
 
     idx = header.index(column)
+    late_idx = (
+        header.index(_LATE_EXPOSURE_COLUMN)
+        if column == _VALUE_COLUMN and _LATE_EXPOSURE_COLUMN in header
+        else None
+    )
     total = 0.0
+    late = 0.0
     count = 0
     for row in rows:
         if len(row) <= idx:
@@ -140,11 +153,16 @@ def parse_mintos_investments_export(content: bytes, filename: str) -> ParsedMint
         if isinstance(value, (int, float)):
             total += value
             count += 1
+            if late_idx is not None and len(row) > late_idx:
+                share = row[late_idx]
+                if isinstance(share, (int, float)) and share > 0:
+                    late += value * min(share, 100.0) / 100.0
 
     if count == 0:
         result.warnings.append(Message(MessageCode.NOTHING_IMPORTABLE))
         return result
 
     result.total_invested = round(total, 2)
+    result.late_exposure = round(late, 2) if late_idx is not None else None
     result.positions_found = count
     return result
