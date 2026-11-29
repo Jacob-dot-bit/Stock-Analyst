@@ -41,6 +41,7 @@ from app.portfolio.review import (
     category_limits,
     current_allocation_values,
     policy_gaps,
+    policy_limit_rows,
     position_signals,
     unresolved_instruments,
 )
@@ -324,6 +325,12 @@ def delete_personal_policy_limit(limit_id: int, db: Session = Depends(get_db)) -
     db.execute(delete(PersonalPolicyLimit).where(PersonalPolicyLimit.id == limit_id))
     db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/policy/limits/status", response_model=list[PersonalPolicyGapOut])
+def get_personal_policy_limit_status(db: Session = Depends(get_db)) -> list[PersonalPolicyGapOut]:
+    """Every configured limit with the current share, "within" included."""
+    return policy_limit_rows(db)
 
 
 @router.get("/policy/gaps", response_model=list[PersonalPolicyGapOut])

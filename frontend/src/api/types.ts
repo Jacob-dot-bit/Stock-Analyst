@@ -300,7 +300,7 @@ export interface PersonalPolicy {
 
 export type PersonalPolicyDraft = Omit<PersonalPolicy, 'updated_at'>
 
-export type PersonalPolicyLimitDimension = 'line' | 'sector' | 'country' | 'currency' | 'category' | 'declared_valuation'
+export type PersonalPolicyLimitDimension = 'line' | 'sector' | 'country' | 'currency' | 'category' | 'account' | 'declared_valuation'
 
 export interface PersonalPolicyLimit {
   id: number
@@ -324,7 +324,8 @@ export interface PersonalPolicyGap {
   current_pct: number
   min_pct: number | null
   max_pct: number | null
-  state: 'under' | 'over'
+  /** 'within' only from /policy/limits/status; /policy/gaps returns breaches. */
+  state: 'under' | 'over' | 'within'
   gap_pct: number
 }
 

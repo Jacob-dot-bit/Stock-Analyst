@@ -9,6 +9,8 @@ router (DEVLOG "Step 3u.105").
 
 from __future__ import annotations
 
+from collections import defaultdict
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -169,7 +171,17 @@ def policy_gaps(db: Session) -> list[PersonalPolicyGapOut]:
     never a suggestion to buy or sell anything. See DEVLOG "Decision
     3u.59".
     """
-    limits = list(db.execute(select(PersonalPolicyLimit)).scalars())
+    return [row for row in policy_limit_rows(db) if row.state != "within"]
+
+
+def policy_limit_rows(db: Session) -> list[PersonalPolicyGapOut]:
+    """Every configured limit with the portfolio's current share, breached
+    or not — so a rule that holds shows as "within" instead of not showing
+    at all. A `line` limit gives one row per position when breached, and a
+    single row for the largest position when every line is within.
+    Step 3u.121.
+    """
+    limits = list(db.execute(select(PersonalPolicyLimit).order_by(PersonalPolicyLimit.id)).scalars())
     if not limits:
         return []
 
@@ -183,6 +195,12 @@ def policy_gaps(db: Session) -> list[PersonalPolicyGapOut]:
         for dimension, attribute in POLICY_LIMIT_ATTRIBUTE.items()
         if dimension in configured_dimensions
     }
+    by_account: dict[str, float] = defaultdict(float)
+    if "account" in configured_dimensions:
+        for p in positions:
+            value, *_ = figures[p.id]
+            if value is not None:
+                by_account[p.account or "—"] += value
     declared_value = 0.0
     if "declared_valuation" in configured_dimensions:
         for p in positions:
@@ -193,37 +211,42 @@ def policy_gaps(db: Session) -> list[PersonalPolicyGapOut]:
     gaps: list[PersonalPolicyGapOut] = []
     for limit in limits:
         if limit.dimension == "line":
+            line_rows: list[PersonalPolicyGapOut] = []
+            largest: PersonalPolicyGapOut | None = None
             for p in positions:
                 value, *_ = figures[p.id]
                 if value is None:
                     continue
                 pct = round(value / total_value * 100, 2)
                 state, gap_pct = limit_state(pct, limit.min_pct, limit.max_pct)
+                row = PersonalPolicyGapOut(
+                    limit_id=limit.id, dimension=limit.dimension, target=p.instrument.broker_symbol,
+                    current_pct=pct, min_pct=limit.min_pct, max_pct=limit.max_pct,
+                    state=state, gap_pct=gap_pct,
+                )
                 if state != "within":
-                    gaps.append(
-                        PersonalPolicyGapOut(
-                            limit_id=limit.id, dimension=limit.dimension, target=p.instrument.broker_symbol,
-                            current_pct=pct, min_pct=limit.min_pct, max_pct=limit.max_pct,
-                            state=state, gap_pct=gap_pct,
-                        )
-                    )
+                    line_rows.append(row)
+                elif largest is None or pct > largest.current_pct:
+                    largest = row
+            gaps.extend(line_rows or ([largest] if largest else []))
             continue
 
         if limit.dimension == "declared_valuation":
             pct = round(declared_value / total_value * 100, 2)
+        elif limit.dimension == "account":
+            pct = round(by_account.get(limit.target or "", 0.0) / total_value * 100, 2)
         else:
             bucket_value = buckets_by_dimension.get(limit.dimension, {}).get(limit.target or "", 0.0)
             pct = round(bucket_value / total_value * 100, 2)
 
         state, gap_pct = limit_state(pct, limit.min_pct, limit.max_pct)
-        if state != "within":
-            gaps.append(
-                PersonalPolicyGapOut(
-                    limit_id=limit.id, dimension=limit.dimension, target=limit.target,
-                    current_pct=pct, min_pct=limit.min_pct, max_pct=limit.max_pct,
-                    state=state, gap_pct=gap_pct,
-                )
+        gaps.append(
+            PersonalPolicyGapOut(
+                limit_id=limit.id, dimension=limit.dimension, target=limit.target,
+                current_pct=pct, min_pct=limit.min_pct, max_pct=limit.max_pct,
+                state=state, gap_pct=gap_pct,
             )
+        )
 
     return gaps
 

@@ -220,7 +220,7 @@ class PersonalPolicyLimitIn(BaseModel):
     see `PersonalPolicyLimitDimension` for what `target` means per
     dimension. At least one of `min_pct`/`max_pct` must be set."""
 
-    #: "line" | "sector" | "country" | "currency" | "category" | "declared_valuation"
+    #: "line" | "sector" | "country" | "currency" | "category" | "account" | "declared_valuation"
     dimension: str
     #: The specific value being limited (a sector name, currency code...).
     #: Must be unset for "line" (applies uniformly to every position) and
@@ -266,7 +266,8 @@ class PersonalPolicyGapOut(BaseModel):
     current_pct: float
     min_pct: float | None
     max_pct: float | None
-    #: "under" | "over" — "within" rows are never returned.
+    #: "under" | "over" from `/policy/gaps` (breaches only); "within" too
+    #: from `/policy/limits/status`.
     state: str
     #: Positive distance to the nearest breached bound.
     gap_pct: float

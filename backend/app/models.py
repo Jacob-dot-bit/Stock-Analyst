@@ -1015,6 +1015,9 @@ class PersonalPolicyLimitDimension:
     CURRENCY = "currency"
     CATEGORY = "category"
     DECLARED_VALUATION = "declared_valuation"
+    #: An account's share of the portfolio (target = the account name, e.g.
+    #: a "satellite" brokerage account kept within a band). Step 3u.121.
+    ACCOUNT = "account"
 
 
 class PersonalPolicy(Base):

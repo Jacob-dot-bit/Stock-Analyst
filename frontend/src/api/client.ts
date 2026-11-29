@@ -219,6 +219,8 @@ export const api = {
     request<void>(`/api/portfolio/policy/limits/${id}`, { method: 'DELETE' }),
 
   getPersonalPolicyGaps: () => request<PersonalPolicyGap[]>('/api/portfolio/policy/gaps'),
+  /** Every configured limit with its current share, "within" included. */
+  getPersonalPolicyLimitStatus: () => request<PersonalPolicyGap[]>('/api/portfolio/policy/limits/status'),
 
   getAttention: () => request<AttentionItem[]>('/api/portfolio/attention'),
 

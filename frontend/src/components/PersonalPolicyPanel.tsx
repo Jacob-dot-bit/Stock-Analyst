@@ -10,7 +10,7 @@ import type {
 import { rangeLabel } from '../format'
 import { useI18n } from '../i18n'
 
-const LIMIT_DIMENSIONS: PersonalPolicyLimitDimension[] = ['line', 'sector', 'country', 'currency', 'category', 'declared_valuation']
+const LIMIT_DIMENSIONS: PersonalPolicyLimitDimension[] = ['line', 'sector', 'country', 'currency', 'category', 'account', 'declared_valuation']
 
 //: "line" and "declared_valuation" apply uniformly (no specific target to name).
 const DIMENSIONS_WITHOUT_TARGET = new Set<PersonalPolicyLimitDimension>(['line', 'declared_valuation'])
@@ -64,6 +64,7 @@ export function PersonalPolicyPanel() {
   const [policy, setPolicy] = useState<PersonalPolicy | null>(null)
   const [limits, setLimits] = useState<PersonalPolicyLimit[] | null>(null)
   const [gaps, setGaps] = useState<PersonalPolicyGap[] | null>(null)
+  const [status, setStatus] = useState<PersonalPolicyGap[]>([])
   const [error, setError] = useState<string | null>(null)
 
   const [editing, setEditing] = useState(false)
@@ -80,11 +81,17 @@ export function PersonalPolicyPanel() {
 
   function loadAll() {
     setError(null)
-    Promise.all([api.getPersonalPolicy(), api.getPersonalPolicyLimits(), api.getPersonalPolicyGaps()])
-      .then(([p, l, g]) => {
+    Promise.all([
+      api.getPersonalPolicy(),
+      api.getPersonalPolicyLimits(),
+      api.getPersonalPolicyGaps(),
+      api.getPersonalPolicyLimitStatus().catch(() => [] as PersonalPolicyGap[]),
+    ])
+      .then(([p, l, g, st]) => {
         setPolicy(p)
         setLimits(l)
         setGaps(g)
+        setStatus(st)
       })
       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
   }
@@ -309,11 +316,14 @@ export function PersonalPolicyPanel() {
         <dl className="position-detail-facts">
           <div>
             <dt>{t('policy.objective')}</dt>
-            <dd>
-              {objectiveLabels.length > 0 ? objectiveLabels.join(', ') : '—'}
-              {policy.objective_note ? ` — ${policy.objective_note}` : ''}
-            </dd>
+            <dd>{objectiveLabels.length > 0 ? objectiveLabels.join(', ') : '—'}</dd>
           </div>
+          {policy.objective_note && (
+            <div style={{ gridColumn: '1 / -1' }}>
+              <dt>{t('policy.objectiveNote')}</dt>
+              <dd style={{ whiteSpace: 'pre-wrap' }}>{policy.objective_note}</dd>
+            </div>
+          )}
           <div>
             <dt>{t('policy.horizon')}</dt>
             <dd>
@@ -352,24 +362,37 @@ export function PersonalPolicyPanel() {
                 <th>{t('policy.limits.dimension')}</th>
                 <th>{t('policy.limits.target')}</th>
                 <th className="num">{t('policy.limits.range')}</th>
+                <th className="num">{t('policy.limits.current')}</th>
+                <th>{t('policy.limits.state')}</th>
                 <th>
                   <span className="visually-hidden">{t('common.actions')}</span>
                 </th>
               </tr>
             </thead>
             <tbody>
-              {limits.map((limit) => (
+              {limits.map((limit) => {
+                const rows = status.filter((s) => s.limit_id === limit.id)
+                const worst = rows.find((s) => s.state !== 'within') ?? rows[0]
+                return (
                 <tr key={limit.id}>
                   <td>{t(`policy.dimension.${limit.dimension}`)}</td>
-                  <td>{limit.target ?? '—'}</td>
+                  <td>
+                    {limit.target ?? '—'}
+                    {limit.dimension === 'line' && worst?.target ? ` (${worst.target})` : ''}
+                  </td>
                   <td className="num">{rangeLabel(limit.min_pct, limit.max_pct, (v) => formatNumber(v, 1))}</td>
+                  <td className="num">{worst ? `${formatNumber(worst.current_pct, 1)} %` : '—'}</td>
+                  <td className={worst && worst.state !== 'within' ? 'negative' : 'positive'}>
+                    {worst ? t(`policy.limits.state.${worst.state}`) : '—'}
+                  </td>
                   <td>
                     <button className="link" onClick={() => void removeLimit(limit.id)}>
                       {t('common.delete')}
                     </button>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
