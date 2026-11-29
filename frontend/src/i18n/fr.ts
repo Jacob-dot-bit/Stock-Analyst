@@ -1403,7 +1403,7 @@ export const fr: Catalogue = {
   'budget.total': 'Total',
   'budget.count': 'Nombre',
   'budget.toSort': 'À classer',
-  'budget.toSortHint': 'Dépenses qu\'aucune règle ne reconnaît. Un mot-clé de plus dans backend/app/budget/categories.py les range, y compris dans le passé.',
+  'budget.toSortHint': 'Dépenses qu\'aucune règle ne reconnaît. Une ligne dans data/budget_rules.txt sur le serveur (catégorie: MOT, MOT) les range tout de suite, y compris dans le passé, sans passer par le dépôt.',
   'budget.operations': 'Opérations',
   'budget.allCategories': 'Toutes les catégories',
   'budget.period': 'Période',
