@@ -860,6 +860,13 @@ class AccountTotals(BaseModel):
     #: with a perfectly fresh value (an Amundi account re-imported today).
     #: See `app/messages.py::ValuationNote` and DEVLOG "Decision 3u.50".
     valuation_note: MessageOut | None = None
+    #: Realised result of this account: closed positions, and for a P2P
+    #: account the interest and bonus received net of fees and tax.
+    #: `None` when nothing was ever realised there. Step 3u.119.
+    realized_pl: float | None = None
+    #: P2P only: principal currently in late loans, in the base currency —
+    #: a risk on `market_value`, not a loss already counted. Step 3u.119.
+    late_exposure: float | None = None
 
 
 class PortfolioTotals(BaseModel):

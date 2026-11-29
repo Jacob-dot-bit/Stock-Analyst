@@ -104,10 +104,13 @@ export const pl: Catalogue = {
   'accounts.value': 'Wartość',
   'accounts.unrealized': 'Niezrealizowany',
   'accounts.performance': 'Zwrot',
+  'accounts.realized': 'Zrealizowany',
+  'accounts.realizedTooltip': 'Zamknięte pozycje oraz, dla Mintos, otrzymane odsetki i bonusy po opłatach i podatkach: pieniądze już otrzymane.',
+  'accounts.lateExposure': 'w tym {amount} kapitału w opóźnionych pożyczkach (zagrożone, nie odjęte od wartości).',
 
   // --- Performance approximation caveats (DEVLOG "Decision 3u.47") ---------
   'performance.mintosInterestIncome':
-    'Zysk netto = odsetki i bonusy otrzymane minus opłaty/podatki, od {since} — rzeczywisty dochód, a nie wzrost ceny jak w przypadku akcji.',
+    'Odsetki i bonusy otrzymane minus opłaty/podatki od {since}, liczone jako zrealizowane: wartość to pozostały kapitał, bez niezrealizowanego zysku.',
   'performance.amundiApproximateGain':
     'Zysk przybliżony: proporcjonalny udział w zysku konta „{account}", oparty na znanych wpłatach/dopłatach pracodawcy/udziale w zyskach od {since} — lata, których nie zaimportowano, nie są uwzględnione, co może zawyżać ten wynik.',
   'performance.amundiRealGainSinceSnapshot':

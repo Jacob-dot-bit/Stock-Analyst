@@ -94,10 +94,13 @@ export const fr: Catalogue = {
   'accounts.value': 'Valeur',
   'accounts.unrealized': 'Latent',
   'accounts.performance': 'Perf.',
+  'accounts.realized': 'Réalisé',
+  'accounts.realizedTooltip': "Positions clôturées, et pour Mintos les intérêts et bonus perçus moins frais et retenues : de l'argent déjà touché.",
+  'accounts.lateExposure': "dont {amount} de capital sur des prêts en retard (montant à risque, non déduit de la valeur).",
 
   // --- Performance approximation caveats (DEVLOG "Decision 3u.47") ---------
   'performance.mintosInterestIncome':
-    "Gain net = intérêts et bonus perçus moins frais/taxes, depuis le {since} — une mesure de revenu réel, pas une plus-value de prix comme pour une action.",
+    'Intérêts et bonus perçus moins frais/taxes depuis le {since}, comptés en résultat réalisé : la valeur est le capital restant dû, sans plus-value latente.',
   'performance.amundiApproximateGain':
     "Gain approché : part proportionnelle du gain du compte « {account} », basé sur les versements/abondement/intéressement connus depuis {since} — les années non importées ne comptent pas dans ce total, ce qui peut surestimer ce gain.",
   'performance.amundiRealGainSinceSnapshot':

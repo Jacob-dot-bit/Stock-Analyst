@@ -100,10 +100,13 @@ export const en: Catalogue = {
   'accounts.value': 'Value',
   'accounts.unrealized': 'Unrealised',
   'accounts.performance': 'Perf.',
+  'accounts.realized': 'Realised',
+  'accounts.realizedTooltip': 'Closed positions and, for Mintos, interest and bonuses received net of fees and tax withheld: money already received.',
+  'accounts.lateExposure': 'of which {amount} of principal in late loans (at risk, not deducted from the value).',
 
   // --- Performance approximation caveats (DEVLOG "Decision 3u.47") ---------
   'performance.mintosInterestIncome':
-    'Net gain = interest and bonuses received minus fees/tax, since {since} — a measure of real income, not a price gain like a stock.',
+    'Interest and bonuses received minus fees/tax since {since}, counted as realised: the value is the principal still owed, with no unrealised gain.',
   'performance.amundiApproximateGain':
     'Approximate gain: a proportional share of "{account}"\'s gain, based on known deposits/employer match/profit-sharing since {since} — any year never imported is not counted, which can overstate this figure.',
   'performance.amundiRealGainSinceSnapshot':

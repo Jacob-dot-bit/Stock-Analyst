@@ -202,6 +202,9 @@ function Totals({ data }: { data: PortfolioData }) {
                   <th className="num">{t('accounts.value')}</th>
                   <th className="num">{t('accounts.unrealized')}</th>
                   <th className="num">{t('accounts.performance')}</th>
+                  <th className="num" title={t('accounts.realizedTooltip')}>
+                    {t('accounts.realized')}
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -229,6 +232,9 @@ function Totals({ data }: { data: PortfolioData }) {
                         {formatSignedPercent(account.unrealized_pl_pct)}
                         {note && <sup>*</sup>}
                       </td>
+                      <td className={`num ${signClass(account.realized_pl)}`}>
+                        {formatNumber(account.realized_pl)}
+                      </td>
                     </tr>
                   )
                 })}
@@ -236,9 +242,15 @@ function Totals({ data }: { data: PortfolioData }) {
             </table>
           </div>
 
-          {accounts.some((a) => a.performance_note || a.valuation_note) && (
+          {accounts.some((a) => a.performance_note || a.valuation_note || a.late_exposure) && (
             <ul className="muted" style={{ marginTop: '0.6rem', marginBottom: 0, paddingLeft: '1.2rem' }}>
               {accounts.flatMap((a) => [
+                a.late_exposure ? (
+                  <li key={`${a.account}-late`}>
+                    <strong>{a.account}</strong> —{' '}
+                    {t('accounts.lateExposure', { amount: formatNumber(a.late_exposure) })}
+                  </li>
+                ) : null,
                 a.valuation_note && (
                   <li key={`${a.account}-valuation`}>
                     <strong>{a.account}</strong> † — {t(a.valuation_note.code, a.valuation_note.params)}
