@@ -404,15 +404,21 @@ def weight_buckets(
 def realized_by_account(db: Session) -> dict[str, float]:
     """Realised result per account: each closed position once (XTB lists a
     CFD's close twice — Step 3u.117), plus P2P interest and bonus received
-    net of fees and tax withheld (Mintos). Step 3u.119.
+    net of fees and tax withheld (Mintos). Steps 3u.119, 3u.120.
     """
     realized: dict[str, float] = defaultdict(float)
     closed = db.execute(select(Transaction).where(Transaction.type == TxType.CLOSED_TRADE)).scalars().all()
     for tx in broker_closed_trades(closed):
         realized[tx.account or "—"] += tx.amount
+    # The P2P income already reconciled by the account-statement import
+    # (`broker_net_pl`), not a sum of the P2P_INTEREST/P2P_FEE rows: the
+    # quarterly PDFs and the account statement both write rows for the
+    # same periods, and summing them counted those periods twice
+    # (Step 3u.120).
     p2p = db.execute(
-        select(Transaction).where(Transaction.type.in_([TxType.P2P_INTEREST, TxType.P2P_FEE]))
+        select(Position).join(Position.instrument).where(Instrument.category == "P2P")
     ).scalars()
-    for tx in p2p:
-        realized[tx.account or "—"] += tx.amount
+    for position in p2p:
+        if position.broker_net_pl is not None:
+            realized[position.account or "—"] += position.broker_net_pl
     return {account: round(amount, 2) for account, amount in realized.items()}
