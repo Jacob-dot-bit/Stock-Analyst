@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ApiError, api } from '../api/client'
+import { ForgotPassword } from '../auth/ForgotPassword'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { ThemeToggle } from '../components/ThemeToggle'
 import { useI18n } from '../i18n'
@@ -24,6 +25,7 @@ export function Login({ notConfigured, onLoggedIn }: Props) {
   const [needsCode, setNeedsCode] = useState(false)
   const [error, setError] = useState<string | null>(notConfigured ? t('auth.notConfigured') : null)
   const [busy, setBusy] = useState(false)
+  const [forgot, setForgot] = useState(false)
   const codeInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -64,12 +66,31 @@ export function Login({ notConfigured, onLoggedIn }: Props) {
     }
   }
 
+  const controls = (
+    <div className="login-controls">
+      <LanguageSwitcher />
+      <ThemeToggle />
+    </div>
+  )
+
+  if (forgot) {
+    return (
+      <div className="login-page">
+        {controls}
+        <ForgotPassword
+          onDone={onLoggedIn}
+          onCancel={() => {
+            setForgot(false)
+            setError(null)
+          }}
+        />
+      </div>
+    )
+  }
+
   return (
     <div className="login-page">
-      <div className="login-controls">
-        <LanguageSwitcher />
-        <ThemeToggle />
-      </div>
+      {controls}
       <form className="card login-card" onSubmit={submit} noValidate>
         <h1>{t('app.title')}</h1>
         <p className="muted">{t('auth.subtitle')}</p>
@@ -150,6 +171,21 @@ export function Login({ notConfigured, onLoggedIn }: Props) {
             }}
           >
             {t('auth.back')}
+          </button>
+        )}
+
+        {!needsCode && !notConfigured && (
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setForgot(true)
+              setPassword('')
+              setError(null)
+            }}
+            disabled={busy}
+          >
+            {t('auth.forgot.link')}
           </button>
         )}
       </form>

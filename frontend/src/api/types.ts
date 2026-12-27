@@ -200,6 +200,12 @@ export interface AuthMe {
   /** "session" for the browser, "token:<name>" for a service token. */
   via: string
   totp_enabled: boolean
+  /** Unused codes for "forgotten password"; 0 means none were ever made. */
+  recovery_codes_left: number
+}
+
+export interface RecoveryCodes {
+  codes: string[]
 }
 
 export interface Health {
