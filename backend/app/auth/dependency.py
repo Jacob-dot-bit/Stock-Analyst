@@ -33,7 +33,12 @@ CSRF_VALUE = "stock-analyst"
 
 #: Reachable without being logged in.
 PUBLIC_ROUTES = frozenset(
-    {("POST", "/api/auth/login"), ("POST", "/api/auth/logout"), ("GET", "/api/auth/status")}
+    {
+        ("POST", "/api/auth/login"),
+        ("POST", "/api/auth/logout"),
+        ("POST", "/api/auth/reset-password"),
+        ("GET", "/api/auth/status"),
+    }
 )
 
 UNAUTHENTICATED = "auth.required"
