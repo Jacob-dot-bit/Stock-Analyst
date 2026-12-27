@@ -32,6 +32,21 @@ export const fr: Catalogue = {
   },
   'auth.notConfigured': 'Aucun compte pour l\'instant. Sur la machine du backend : python -m app.auth set-password',
   'auth.unreachable': 'Connexion impossible ({detail}).',
+  'auth.forgot.link': 'Mot de passe oublié ?',
+  'auth.forgot.title': 'Mot de passe oublié',
+  'auth.forgot.subtitle':
+    'Un code de secours et, s\'il est activé, le code à 6 chiffres suffisent pour choisir un nouveau mot de passe.',
+  'auth.forgot.recoveryCode': 'Code de secours',
+  'auth.forgot.recoveryHint':
+    'Un des codes notés depuis Paramètres > Compte. Chacun ne sert qu\'une fois. Sans code : python -m app.auth set-password sur la machine du backend.',
+  'auth.forgot.submit': 'Changer le mot de passe',
+  'auth.forgot.backToLogin': 'Retour à la connexion',
+  'auth.newPassword': 'Nouveau mot de passe',
+  'auth.confirmPassword': 'Encore une fois',
+  'auth.passwordTooShort': '12 caractères au moins.',
+  'auth.passwordMismatch': 'Les deux saisies diffèrent.',
+  'auth.invalidRecovery': 'Identifiant, code de secours ou code à 6 chiffres incorrect.',
+  'auth.wrongPassword': 'Mot de passe actuel incorrect.',
   'alerts.tooltip': {
     one: '{count} élément de la watchlist a atteint son prix cible',
     other: '{count} éléments de la watchlist ont atteint leur prix cible',
@@ -659,6 +674,28 @@ export const fr: Catalogue = {
   'settings.groupDataSources.title': 'Sources de données',
   'settings.groupDataSources.subtitle':
     'Configurez les fournisseurs utilisés pour les prix, les fondamentaux et les taux de change.',
+  'settings.groupAccount.title': 'Compte',
+  'settings.groupAccount.subtitle': 'Mot de passe et codes de secours.',
+  'account.currentPassword': 'Mot de passe actuel',
+  'account.password.title': 'Changer le mot de passe',
+  'account.password.description':
+    'Les autres navigateurs connectés sont déconnectés ; celui-ci reste connecté.',
+  'account.password.submit': 'Changer le mot de passe',
+  'account.password.done': 'Mot de passe changé. Les autres sessions sont fermées.',
+  'account.recovery.title': 'Codes de secours',
+  'account.recovery.description':
+    'Ils servent sur la page de connexion, via « Mot de passe oublié ? ». Garde-les hors de cet ordinateur (gestionnaire de mots de passe, papier).',
+  'account.recovery.none':
+    'Aucun code de secours : en cas d\'oubli du mot de passe, il faudra passer par le terminal.',
+  'account.recovery.left': {
+    one: '{count} code de secours encore utilisable.',
+    other: '{count} codes de secours encore utilisables.',
+  },
+  'account.recovery.generate': 'Générer de nouveaux codes',
+  'account.recovery.replaces': 'Les codes actuels cesseront de marcher.',
+  'account.recovery.shownOnce': 'Note-les maintenant : ils ne seront plus affichés.',
+  'account.recovery.copy': 'Copier',
+  'account.recovery.copied': 'Copié',
   'settings.description':
     'Ces clés API sont stockées localement dans votre fichier .env et ne sont jamais envoyées ailleurs. Ajoutez des clés pour activer des fournisseurs de prix supplémentaires et maximiser la redondance si une source rate-limite.',
   'settings.providerStatus': 'État des fournisseurs de données',

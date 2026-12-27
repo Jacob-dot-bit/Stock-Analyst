@@ -39,6 +39,21 @@ export const en: Catalogue = {
   },
   'auth.notConfigured': 'No account yet. On the machine running the backend: python -m app.auth set-password',
   'auth.unreachable': 'Sign-in failed ({detail}).',
+  'auth.forgot.link': 'Forgot password?',
+  'auth.forgot.title': 'Forgotten password',
+  'auth.forgot.subtitle':
+    'A recovery code and, if it is on, the 6-digit code are enough to choose a new password.',
+  'auth.forgot.recoveryCode': 'Recovery code',
+  'auth.forgot.recoveryHint':
+    'One of the codes saved from Settings > Account. Each works once. No code: python -m app.auth set-password on the machine running the backend.',
+  'auth.forgot.submit': 'Change password',
+  'auth.forgot.backToLogin': 'Back to sign in',
+  'auth.newPassword': 'New password',
+  'auth.confirmPassword': 'Once more',
+  'auth.passwordTooShort': 'At least 12 characters.',
+  'auth.passwordMismatch': 'The two entries differ.',
+  'auth.invalidRecovery': 'Wrong username, recovery code or 6-digit code.',
+  'auth.wrongPassword': 'Current password is wrong.',
   'alerts.tooltip': {
     one: '{count} watchlist item at or below its target price',
     other: '{count} watchlist items at or below their target price',
@@ -657,6 +672,26 @@ export const en: Catalogue = {
   'settings.groupDataSources.title': 'Data sources',
   'settings.groupDataSources.subtitle':
     'Configure the providers used for prices, fundamentals, and exchange rates.',
+  'settings.groupAccount.title': 'Account',
+  'settings.groupAccount.subtitle': 'Password and recovery codes.',
+  'account.currentPassword': 'Current password',
+  'account.password.title': 'Change password',
+  'account.password.description': 'Other signed-in browsers are signed out; this one stays signed in.',
+  'account.password.submit': 'Change password',
+  'account.password.done': 'Password changed. Other sessions are closed.',
+  'account.recovery.title': 'Recovery codes',
+  'account.recovery.description':
+    'Used on the sign-in page, through "Forgot password?". Keep them off this computer (password manager, paper).',
+  'account.recovery.none': 'No recovery codes: a forgotten password will need the terminal.',
+  'account.recovery.left': {
+    one: '{count} recovery code left.',
+    other: '{count} recovery codes left.',
+  },
+  'account.recovery.generate': 'Make new codes',
+  'account.recovery.replaces': 'The current codes will stop working.',
+  'account.recovery.shownOnce': 'Write them down now: they won\'t be shown again.',
+  'account.recovery.copy': 'Copy',
+  'account.recovery.copied': 'Copied',
   'settings.description':
     'These API keys are stored locally in your .env file and never sent anywhere. Add keys to enable additional price providers and maximize redundancy if one source rate-limits.',
   'settings.providerStatus': 'Data provider status',

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api } from '../api/client'
+import { useAuth } from '../auth/AuthGate'
 import type { Instrument, ProviderAvailability, ProviderStatus } from '../api/types'
+import { AccountPanel } from '../components/AccountPanel'
 import { BackupPanel } from '../components/BackupPanel'
 import { CorporateActionsPanel } from '../components/CorporateActionsPanel'
 import { DataHealthPanel } from '../components/DataHealthPanel'
@@ -30,9 +32,15 @@ const SECTIONS = [
   { id: 'sources-donnees', title: 'settings.groupDataSources.title' },
 ] as const
 
+// Only for someone logged in through the login page: a fresh install with no
+// account, or a service token, has no password to change here.
+const ACCOUNT_SECTION = { id: 'compte', title: 'settings.groupAccount.title' } as const
+
 export default function Settings() {
   const { t } = useI18n()
   const location = useLocation()
+  const { me } = useAuth()
+  const sections = me?.via === 'session' ? [...SECTIONS, ACCOUNT_SECTION] : SECTIONS
   const [providers, setProviders] = useState<ProviderStatus[]>([])
   const [apiKeysStatus, setApiKeysStatus] = useState<Record<string, boolean>>({})
   const [apiKeys, setApiKeys] = useState<Record<string, string>>({})
@@ -72,7 +80,7 @@ export default function Settings() {
     loadSettings()
   }, [loadUnresolved])
 
-  const activeSection = SECTIONS.find((section) => `#${section.id}` === location.hash)?.id ?? SECTIONS[0].id
+  const activeSection = sections.find((section) => `#${section.id}` === location.hash)?.id ?? sections[0].id
 
   const handleSave = useCallback(async () => {
     setBusy(true)
@@ -165,7 +173,7 @@ export default function Settings() {
           plain link to its hash, so it can be bookmarked and the browser's
           back button moves between them. */}
       <nav className="page-tabs" aria-label={t('settings.title')}>
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <Link
             key={section.id}
             to={{ hash: section.id }}
@@ -212,6 +220,15 @@ export default function Settings() {
           <h2>{t('settings.groupBackup.title')}</h2>
 
           <BackupPanel />
+        </section>
+      )}
+
+      {activeSection === 'compte' && (
+        <section className="settings-group" id="compte">
+          <h2>{t('settings.groupAccount.title')}</h2>
+          <p className="muted">{t('settings.groupAccount.subtitle')}</p>
+
+          <AccountPanel />
         </section>
       )}
 

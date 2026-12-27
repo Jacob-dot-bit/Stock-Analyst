@@ -1907,3 +1907,21 @@ button.budget-bar-row.is-active {
 .login-card .notice { margin-bottom: 0; }
 .login-card .field input { width: 100%; }
 .login-hint { font-size: var(--fs-sm); }
+
+/* Settings > Account: narrow stacked forms, recovery codes in a monospace block. */
+.account-form {
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.account-form .field input { width: 100%; }
+.account-form button { align-self: flex-start; }
+
+.recovery-codes {
+  font-family: ui-monospace, monospace;
+  font-size: 1rem;
+  line-height: 1.6;
+  margin: var(--space-2) 0;
+  user-select: all;
+}

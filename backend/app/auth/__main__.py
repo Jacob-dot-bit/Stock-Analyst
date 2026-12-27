@@ -3,6 +3,7 @@
     python -m app.auth set-password [--username NAME]
     python -m app.auth enable-totp
     python -m app.auth disable-totp
+    python -m app.auth recovery-codes
     python -m app.auth add-token NAME --scope read|write
     python -m app.auth revoke-token NAME
     python -m app.auth list-tokens
@@ -89,6 +90,21 @@ def _disable_totp(_: argparse.Namespace) -> int:
     return 0
 
 
+def _recovery_codes(_: argparse.Namespace) -> int:
+    with SessionLocal() as db:
+        try:
+            codes = service.generate_recovery_codes(db)
+        except ValueError:
+            print("Crée d'abord le compte : python -m app.auth set-password", file=sys.stderr)
+            return 1
+    print("Codes de secours (chacun ne sert qu'une fois, les anciens ne marchent plus) :")
+    for code in codes:
+        print(f"  {code}")
+    print("Garde-les hors de cet ordinateur (gestionnaire de mots de passe, papier).")
+    print("Sur la page de connexion : « Mot de passe oublié ? ».")
+    return 0
+
+
 def _add_token(args: argparse.Namespace) -> int:
     with SessionLocal() as db:
         try:
@@ -133,9 +149,11 @@ def _status(_: argparse.Namespace) -> int:
     with SessionLocal() as db:
         account = service.get_account(db)
         tokens = service.list_service_tokens(db)
+        codes_left = service.recovery_codes_left(db)
     print(f"Connexion exigée (AUTH_REQUIRED) : {'oui' if get_settings().auth_required else 'non, journal seulement'}")
     print(f"Compte : {account.username if account else 'aucun'}")
     print(f"Code à 6 chiffres : {'actif' if account and account.totp_enabled else 'inactif'}")
+    print(f"Codes de secours restants : {codes_left}")
     print(f"Jetons de service : {', '.join(t.name for t in tokens) or 'aucun'}")
     return 0
 
@@ -150,6 +168,10 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("enable-totp", help="activer le code à 6 chiffres").set_defaults(func=_enable_totp)
     sub.add_parser("disable-totp", help="désactiver le code à 6 chiffres").set_defaults(func=_disable_totp)
+
+    sub.add_parser(
+        "recovery-codes", help="nouveaux codes de secours pour « mot de passe oublié »"
+    ).set_defaults(func=_recovery_codes)
 
     p = sub.add_parser("add-token", help="créer un jeton de service (affiché une fois)")
     p.add_argument("name")

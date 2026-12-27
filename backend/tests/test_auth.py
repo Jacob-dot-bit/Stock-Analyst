@@ -14,7 +14,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.auth import passwords, service, totp
 from app.auth.dependency import CSRF_HEADER, CSRF_VALUE, SESSION_COOKIE
-from app.auth.models import AuthAccount, AuthSession
+from app.auth.models import AuthAccount, AuthRecoveryCode, AuthSession
 from app.config import get_settings
 from app.db import Base, get_db
 from app.main import app
@@ -123,7 +123,7 @@ class TestRequiredMode:
         _login(client)
         assert client.get("/api/portfolio").status_code == 200
         me = client.get("/api/auth/me").json()
-        assert me == {"username": USER, "via": "session", "totp_enabled": False}
+        assert me == {"username": USER, "via": "session", "totp_enabled": False, "recovery_codes_left": 0}
 
     def test_wrong_password_and_wrong_name_look_the_same(self, client, account, auth_on):
         a = _login(client, password="pas le bon mot de passe")
@@ -235,6 +235,212 @@ class TestTotpLogin:
         with db_factory() as db:
             service.start_totp(db)
         assert _login(client).status_code == 204
+
+
+NEW_PASSWORD = "un tout nouveau mot de passe"
+CSRF = {CSRF_HEADER: CSRF_VALUE}
+
+
+def _reset(client, recovery_code, **overrides):
+    body = {"username": USER, "recovery_code": recovery_code, "new_password": NEW_PASSWORD} | overrides
+    return client.post("/api/auth/reset-password", json=body)
+
+
+class TestRecoveryCodes:
+    @pytest.fixture
+    def codes(self, db_factory, account):
+        with db_factory() as db:
+            return service.generate_recovery_codes(db)
+
+    def test_batch_of_ten_distinct_codes(self, codes, db_factory):
+        assert len(codes) == len(set(codes)) == 10
+        for code in codes:
+            groups = code.split("-")
+            assert [len(g) for g in groups] == [4, 4, 4, 4]
+        with db_factory() as db:
+            assert service.recovery_codes_left(db) == 10
+            stored = {row.code_hash for row in db.query(AuthRecoveryCode)}
+        assert not any(code in stored or code.replace("-", "") in stored for code in codes)
+
+    def test_new_batch_replaces_the_old_one(self, client, codes, db_factory, auth_on):
+        with db_factory() as db:
+            service.generate_recovery_codes(db)
+        assert _reset(client, codes[0]).status_code == 401
+
+    def test_no_codes_before_an_account(self, db_factory):
+        with db_factory() as db, pytest.raises(ValueError):
+            service.generate_recovery_codes(db)
+
+
+class TestForgottenPassword:
+    @pytest.fixture
+    def codes(self, db_factory, account):
+        with db_factory() as db:
+            return service.generate_recovery_codes(db)
+
+    def test_recovery_code_sets_a_new_password_and_logs_in(self, client, codes, auth_on):
+        response = _reset(client, codes[0])
+        assert response.status_code == 204
+        assert "httponly" in response.headers["set-cookie"].lower()
+        assert client.get("/api/portfolio").status_code == 200
+        assert client.get("/api/auth/me").json()["recovery_codes_left"] == 9
+        client.cookies.clear()
+        assert _login(client).status_code == 401
+        assert _login(client, password=NEW_PASSWORD).status_code == 204
+
+    def test_route_is_reachable_without_session(self, client, codes, auth_on):
+        assert _reset(client, "aaaa-bbbb-cccc-dddd").json()["detail"] == "auth.invalidRecovery"
+
+    def test_code_is_typed_loosely(self, client, codes, auth_on):
+        assert _reset(client, codes[0].replace("-", " ").upper()).status_code == 204
+
+    def test_a_code_works_only_once(self, client, codes, auth_on):
+        assert _reset(client, codes[0]).status_code == 204
+        client.cookies.clear()
+        assert _reset(client, codes[0], new_password="encore un autre mot de passe").status_code == 401
+
+    def test_closes_every_other_session(self, client, codes, auth_on):
+        _login(client)
+        old = client.cookies.get(SESSION_COOKIE)
+        client.cookies.clear()
+        assert _reset(client, codes[0]).status_code == 204
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, old)
+        assert client.get("/api/portfolio").status_code == 401
+
+    def test_wrong_name_and_wrong_code_look_the_same(self, client, codes, auth_on):
+        a = _reset(client, codes[0], username="quelquun")
+        b = _reset(client, "aaaa-bbbb-cccc-dddd")
+        assert a.status_code == b.status_code == 401
+        assert a.json() == b.json() == {"detail": "auth.invalidRecovery"}
+
+    def test_guesses_share_the_login_lockout(self, client, codes, auth_on):
+        for _ in range(3):
+            _reset(client, "aaaa-bbbb-cccc-dddd")
+        for _ in range(2):
+            _login(client, password="mauvais mot de passe")
+        assert _reset(client, codes[0]).status_code == 429
+        assert _login(client).status_code == 429
+
+    def test_short_password_costs_no_attempt(self, client, codes, auth_on, db_factory):
+        response = _reset(client, codes[0], new_password="court")
+        assert response.status_code == 400
+        assert response.json()["detail"] == "auth.passwordTooShort"
+        with db_factory() as db:
+            assert db.get(AuthAccount, 1).failed_attempts == 0
+            assert service.recovery_codes_left(db) == 10
+
+    def test_no_account_yet(self, client, auth_on):
+        assert _reset(client, "aaaa-bbbb-cccc-dddd").status_code == 503
+
+
+class TestForgottenPasswordWithTotp:
+    @pytest.fixture
+    def setup(self, db_factory, account):
+        with db_factory() as db:
+            secret = service.start_totp(db)
+            assert service.confirm_totp(db, totp.code_for(secret, now=datetime.now(UTC).timestamp() - 30))
+            return secret, service.generate_recovery_codes(db)
+
+    def test_recovery_code_alone_asks_for_the_6_digit_code(self, client, setup, auth_on, db_factory):
+        _, codes = setup
+        response = _reset(client, codes[0])
+        assert response.status_code == 401
+        assert response.json()["detail"] == "auth.totpRequired"
+        with db_factory() as db:
+            assert service.recovery_codes_left(db) == 10
+            assert db.get(AuthAccount, 1).failed_attempts == 0
+
+    def test_both_codes_reset(self, client, setup, auth_on):
+        secret, codes = setup
+        assert _reset(client, codes[0], code=totp.code_for(secret)).status_code == 204
+        assert client.get("/api/portfolio").status_code == 200
+
+    def test_wrong_6_digit_code_counts_and_keeps_the_recovery_code(self, client, setup, auth_on, db_factory):
+        secret, codes = setup
+        wrong = "000000" if totp.code_for(secret) != "000000" else "111111"
+        assert _reset(client, codes[0], code=wrong).json()["detail"] == "auth.invalidRecovery"
+        with db_factory() as db:
+            assert db.get(AuthAccount, 1).failed_attempts == 1
+            assert service.recovery_codes_left(db) == 10
+
+    def test_totp_stays_on_after_reset(self, client, setup, auth_on):
+        secret, codes = setup
+        _reset(client, codes[0], code=totp.code_for(secret))
+        client.cookies.clear()
+        assert _login(client, password=NEW_PASSWORD).json()["detail"] == "auth.totpRequired"
+
+
+class TestChangePassword:
+    @pytest.fixture
+    def logged_in(self, client, account, auth_on):
+        assert _login(client).status_code == 204
+
+    def _change(self, client, current=PASSWORD, new=NEW_PASSWORD, **kwargs):
+        body = {"current_password": current, "new_password": new}
+        return client.post("/api/auth/change-password", json=body, headers=kwargs.get("headers", CSRF))
+
+    def test_change_keeps_this_browser_logged_in(self, client, logged_in):
+        old = client.cookies.get(SESSION_COOKIE)
+        assert self._change(client).status_code == 204
+        assert client.cookies.get(SESSION_COOKIE) != old
+        assert client.get("/api/portfolio").status_code == 200
+        client.cookies.clear()
+        assert _login(client, password=NEW_PASSWORD).status_code == 204
+
+    def test_closes_the_other_sessions(self, client, logged_in):
+        old = client.cookies.get(SESSION_COOKIE)
+        self._change(client)
+        client.cookies.clear()
+        client.cookies.set(SESSION_COOKIE, old)
+        assert client.get("/api/portfolio").status_code == 401
+
+    def test_wrong_current_password_counts(self, client, logged_in, db_factory):
+        response = self._change(client, current="pas le bon mot de passe")
+        assert response.status_code == 400
+        assert response.json()["detail"] == "auth.wrongPassword"
+        with db_factory() as db:
+            assert db.get(AuthAccount, 1).failed_attempts == 1
+
+    def test_needs_the_csrf_header(self, client, logged_in):
+        assert self._change(client, headers={}).status_code == 403
+
+    def test_not_for_service_tokens(self, client, account, auth_on, db_factory):
+        with db_factory() as db:
+            token = service.add_service_token(db, "hermes-gate", "write")
+        body = {"current_password": PASSWORD, "new_password": NEW_PASSWORD}
+        headers = {"Authorization": f"Bearer {token}"}
+        response = client.post("/api/auth/change-password", json=body, headers=headers)
+        assert response.status_code == 403
+        assert response.json()["detail"] == "auth.sessionOnly"
+        response = client.post("/api/auth/recovery-codes", json={"current_password": PASSWORD}, headers=headers)
+        assert response.status_code == 403
+
+    def test_needs_a_session(self, client, account, auth_on):
+        assert self._change(client).status_code == 401
+
+
+class TestRecoveryCodesFromTheBrowser:
+    def test_new_batch_needs_the_password(self, client, account, auth_on):
+        _login(client)
+        wrong = client.post("/api/auth/recovery-codes", json={"current_password": "faux mot de passe"}, headers=CSRF)
+        assert wrong.status_code == 400
+        response = client.post("/api/auth/recovery-codes", json={"current_password": PASSWORD}, headers=CSRF)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert len(response.json()["codes"]) == 10
+        assert client.get("/api/auth/me").json()["recovery_codes_left"] == 10
+
+
+class TestCliRecoveryCodes:
+    def test_prints_the_codes(self, db_factory, account, monkeypatch, capsys):
+        from app.auth import __main__ as cli
+
+        monkeypatch.setattr(cli, "SessionLocal", db_factory)
+        monkeypatch.setattr(cli, "init_db", lambda: None)
+        assert cli.main(["recovery-codes"]) == 0
+        printed = [line.strip() for line in capsys.readouterr().out.splitlines()]
+        assert sum(1 for line in printed if len(line) == 19 and line.count("-") == 3) == 10
 
 
 class TestServiceTokens:

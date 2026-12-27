@@ -1,4 +1,4 @@
-"""Login and logout for the browser."""
+"""Login, logout and password changes for the browser."""
 
 from __future__ import annotations
 
@@ -22,6 +22,26 @@ class LoginRequest(BaseModel):
     code: str | None = Field(default=None, max_length=16)
 
 
+class ResetRequest(BaseModel):
+    username: str = Field(max_length=64)
+    recovery_code: str = Field(max_length=64)
+    new_password: str = Field(max_length=256)
+    code: str | None = Field(default=None, max_length=16)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+class CurrentPassword(BaseModel):
+    current_password: str = Field(max_length=256)
+
+
+class RecoveryCodes(BaseModel):
+    codes: list[str]
+
+
 class Status(BaseModel):
     required: bool
     configured: bool
@@ -31,27 +51,36 @@ class Me(BaseModel):
     username: str | None
     via: str
     totp_enabled: bool
+    recovery_codes_left: int
 
 
-@router.post("/login", status_code=204)
-def login(body: LoginRequest, response: Response, db: Session = Depends(get_db)) -> Response:
+#: Refusals that cost an attempt, and so also wait a little.
+_GUESSES = frozenset({service.INVALID_CREDENTIALS, service.INVALID_RECOVERY, service.WRONG_PASSWORD})
+
+
+def _http_error(err: service.LoginError) -> HTTPException:
+    if err.code == service.LOCKED:
+        return HTTPException(
+            status_code=429,
+            detail=err.code,
+            headers={"Retry-After": str(err.retry_after or 60)},
+        )
+    delay = get_settings().auth_failure_delay_s
+    if err.code in _GUESSES and delay > 0:
+        # Slows down guessing; the routes are sync, so this blocks one worker
+        # thread, not the server.
+        time.sleep(delay)
+    if err.code == service.NOT_CONFIGURED:
+        status = 503
+    elif err.code in (service.PASSWORD_TOO_SHORT, service.WRONG_PASSWORD):
+        status = 400
+    else:
+        status = 401
+    return HTTPException(status_code=status, detail=err.code)
+
+
+def _session_response(token: str) -> Response:
     settings = get_settings()
-    try:
-        token = service.login(db, body.username, body.password, body.code)
-    except service.LoginError as err:
-        if err.code == service.LOCKED:
-            raise HTTPException(
-                status_code=429,
-                detail=err.code,
-                headers={"Retry-After": str(err.retry_after or 60)},
-            ) from err
-        if err.code == service.INVALID_CREDENTIALS and settings.auth_failure_delay_s > 0:
-            # Slows down guessing; the route is sync, so this blocks one worker
-            # thread, not the server.
-            time.sleep(settings.auth_failure_delay_s)
-        status = 503 if err.code == service.NOT_CONFIGURED else 401
-        raise HTTPException(status_code=status, detail=err.code) from err
-
     response = Response(status_code=204)
     response.set_cookie(
         SESSION_COOKIE,
@@ -63,6 +92,58 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db))
         path="/",
     )
     return response
+
+
+SESSION_ONLY = "auth.sessionOnly"
+
+
+def _require_browser_session(request: Request) -> None:
+    """Password changes are for the person at the browser, not for scripts."""
+    if getattr(request.state, "auth", None) != "session":
+        raise HTTPException(status_code=403, detail=SESSION_ONLY)
+
+
+@router.post("/login", status_code=204)
+def login(body: LoginRequest, db: Session = Depends(get_db)) -> Response:
+    try:
+        token = service.login(db, body.username, body.password, body.code)
+    except service.LoginError as err:
+        raise _http_error(err) from err
+    return _session_response(token)
+
+
+@router.post("/reset-password", status_code=204)
+def reset_password(body: ResetRequest, db: Session = Depends(get_db)) -> Response:
+    """Forgotten password: a recovery code (and the 6-digit code) sets a new one."""
+    try:
+        token = service.reset_password(db, body.username, body.recovery_code, body.new_password, body.code)
+    except service.LoginError as err:
+        raise _http_error(err) from err
+    return _session_response(token)
+
+
+@router.post("/change-password", status_code=204)
+def change_password(body: ChangePasswordRequest, request: Request, db: Session = Depends(get_db)) -> Response:
+    _require_browser_session(request)
+    try:
+        token = service.change_password(db, body.current_password, body.new_password)
+    except service.LoginError as err:
+        raise _http_error(err) from err
+    return _session_response(token)
+
+
+@router.post("/recovery-codes", response_model=RecoveryCodes)
+def recovery_codes(
+    body: CurrentPassword, request: Request, response: Response, db: Session = Depends(get_db)
+) -> RecoveryCodes:
+    """A new batch of recovery codes, shown this once. The old ones stop working."""
+    _require_browser_session(request)
+    try:
+        codes = service.regenerate_recovery_codes(db, body.current_password)
+    except service.LoginError as err:
+        raise _http_error(err) from err
+    response.headers["Cache-Control"] = "no-store"
+    return RecoveryCodes(codes=codes)
 
 
 @router.post("/logout", status_code=204)
@@ -86,6 +167,7 @@ def me(request: Request, db: Session = Depends(get_db)) -> Me:
         username=account.username if account else None,
         via=via,
         totp_enabled=bool(account and account.totp_enabled),
+        recovery_codes_left=service.recovery_codes_left(db),
     )
 
 

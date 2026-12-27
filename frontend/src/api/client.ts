@@ -54,6 +54,7 @@ import type {
   PredictionBackfillStatus,
   ProviderStatus,
   QuoteStatus,
+  RecoveryCodes,
   RefreshReport,
   RefreshStatus,
   Score,
@@ -132,6 +133,30 @@ export const api = {
       body: JSON.stringify({ username, password, code: code || null }),
     }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  // Forgotten password: logs in on success (DEVLOG "Step 3u.124").
+  resetPassword: (username: string, recoveryCode: string, newPassword: string, code?: string) =>
+    request<void>('/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username,
+        recovery_code: recoveryCode,
+        new_password: newPassword,
+        code: code || null,
+      }),
+    }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/api/auth/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+  newRecoveryCodes: (currentPassword: string) =>
+    request<RecoveryCodes>('/api/auth/recovery-codes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ current_password: currentPassword }),
+    }),
 
   getPortfolio: () => request<Portfolio>('/api/portfolio'),
 
