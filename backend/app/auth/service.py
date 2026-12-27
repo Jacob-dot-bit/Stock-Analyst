@@ -1,4 +1,4 @@
-"""Login, sessions and service tokens.
+"""Login, sessions, password resets and service tokens.
 
 Everything here takes the SQLAlchemy session it works on, so the API and the
 command line (``python -m app.auth``) share the same code and tests can run it
@@ -12,11 +12,11 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.auth import passwords, totp
-from app.auth.models import AuthAccount, AuthServiceToken, AuthSession
+from app.auth.models import AuthAccount, AuthRecoveryCode, AuthServiceToken, AuthSession
 from app.config import get_settings
 
 SCOPES = ("read", "write")
@@ -126,9 +126,18 @@ class LoginError(Exception):
 
 
 INVALID_CREDENTIALS = "auth.invalidCredentials"
+INVALID_RECOVERY = "auth.invalidRecovery"
+WRONG_PASSWORD = "auth.wrongPassword"
+PASSWORD_TOO_SHORT = "auth.passwordTooShort"
 TOTP_REQUIRED = "auth.totpRequired"
 LOCKED = "auth.locked"
 NOT_CONFIGURED = "auth.notConfigured"
+
+
+def _check_not_locked(account: AuthAccount) -> None:
+    locked_until = _aware(account.locked_until)
+    if locked_until is not None and locked_until > _now():
+        raise LoginError(LOCKED, retry_after=int((locked_until - _now()).total_seconds()) + 1)
 
 
 def _register_failure(db: Session, account: AuthAccount) -> None:
@@ -150,10 +159,7 @@ def login(db: Session, username: str, password: str, code: str | None) -> str:
     account = get_account(db)
     if account is None:
         raise LoginError(NOT_CONFIGURED)
-
-    locked_until = _aware(account.locked_until)
-    if locked_until is not None and locked_until > _now():
-        raise LoginError(LOCKED, retry_after=int((locked_until - _now()).total_seconds()) + 1)
+    _check_not_locked(account)
 
     name_ok = secrets.compare_digest(username.strip().encode(), account.username.encode())
     password_ok = passwords.verify_password(password, account.password_hash)
@@ -221,6 +227,128 @@ def logout_everywhere(db: Session) -> int:
     count = db.execute(delete(AuthSession)).rowcount or 0
     db.commit()
     return count
+
+
+# --- Recovery codes and password changes ------------------------------------
+
+#: Codes per batch. Each one works once; a new batch replaces the old one.
+RECOVERY_CODE_COUNT = 10
+_RECOVERY_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"  # base32, lowercase
+
+
+def _normalize_recovery_code(code: str) -> str:
+    """What the user typed, without case, spaces or dashes."""
+    return "".join(c for c in code.lower() if c.isalnum())
+
+
+def _new_recovery_code() -> str:
+    # 16 base32 characters = 80 random bits, shown as four groups of four.
+    raw = "".join(secrets.choice(_RECOVERY_ALPHABET) for _ in range(16))
+    return "-".join(raw[i : i + 4] for i in range(0, 16, 4))
+
+
+def generate_recovery_codes(db: Session) -> list[str]:
+    """Replace every recovery code with a new batch. Returns them, once."""
+    if get_account(db) is None:
+        raise ValueError("set a password first")
+    codes = [_new_recovery_code() for _ in range(RECOVERY_CODE_COUNT)]
+    db.execute(delete(AuthRecoveryCode))
+    now = _now()
+    for code in codes:
+        db.add(AuthRecoveryCode(code_hash=_hash_token(_normalize_recovery_code(code)), created_at=now))
+    db.commit()
+    return codes
+
+
+def recovery_codes_left(db: Session) -> int:
+    query = select(func.count()).select_from(AuthRecoveryCode).where(AuthRecoveryCode.used_at.is_(None))
+    return db.scalar(query) or 0
+
+
+def _unused_recovery_code(db: Session, code: str) -> AuthRecoveryCode | None:
+    normalized = _normalize_recovery_code(code)
+    if len(normalized) != 16:
+        return None
+    row = db.scalars(
+        select(AuthRecoveryCode).where(AuthRecoveryCode.code_hash == _hash_token(normalized))
+    ).first()
+    if row is None or row.used_at is not None:
+        return None
+    return row
+
+
+def reset_password(
+    db: Session, username: str, recovery_code: str, new_password: str, code: str | None
+) -> str:
+    """Set a new password without the old one. Returns a new session token.
+
+    Asks for the name and one unused recovery code, plus the 6-digit code when
+    it is on: the recovery code alone is not enough on an account protected by
+    a phone. Failures count towards the same lockout as the login; a right
+    recovery code without the 6-digit code only asks for it and counts
+    nothing, as the login does. On success the code is used up and every other
+    session is closed.
+    """
+    account = get_account(db)
+    if account is None:
+        raise LoginError(NOT_CONFIGURED)
+    _check_not_locked(account)
+    # Checked before anything secret, so a too-short password costs no attempt.
+    if len(new_password) < passwords.MIN_PASSWORD_LENGTH:
+        raise LoginError(PASSWORD_TOO_SHORT)
+
+    name_ok = secrets.compare_digest(username.strip().encode(), account.username.encode())
+    row = _unused_recovery_code(db, recovery_code)
+    if not name_ok or row is None:
+        _register_failure(db, account)
+        raise LoginError(INVALID_RECOVERY)
+
+    if account.totp_enabled and account.totp_secret:
+        if not code:
+            raise LoginError(TOTP_REQUIRED)
+        step = totp.matching_step(account.totp_secret, code)
+        if step is None or (account.totp_last_step is not None and step <= account.totp_last_step):
+            _register_failure(db, account)
+            raise LoginError(INVALID_RECOVERY)
+        account.totp_last_step = step
+
+    row.used_at = _now()
+    set_password(db, account.username, new_password)
+    return _open_session(db)
+
+
+def _check_current_password(db: Session, current_password: str) -> AuthAccount:
+    account = get_account(db)
+    if account is None:
+        raise LoginError(NOT_CONFIGURED)
+    _check_not_locked(account)
+    if not passwords.verify_password(current_password, account.password_hash):
+        _register_failure(db, account)
+        raise LoginError(WRONG_PASSWORD)
+    if account.failed_attempts:
+        account.failed_attempts = 0
+        db.commit()
+    return account
+
+
+def change_password(db: Session, current_password: str, new_password: str) -> str:
+    """Change the password of a logged-in user. Returns a new session token.
+
+    The current password is asked again, so a browser left open can't be used
+    to take the account. Every session is closed, this one included; the
+    caller gets a fresh one so it stays logged in.
+    """
+    if len(new_password) < passwords.MIN_PASSWORD_LENGTH:
+        raise LoginError(PASSWORD_TOO_SHORT)
+    account = _check_current_password(db, current_password)
+    set_password(db, account.username, new_password)
+    return _open_session(db)
+
+
+def regenerate_recovery_codes(db: Session, current_password: str) -> list[str]:
+    """New recovery codes for a logged-in user who types the password again."""
+    _check_current_password(db, current_password)
+    return generate_recovery_codes(db)
 
 
 # --- Service tokens ----------------------------------------------------------
