@@ -10448,3 +10448,43 @@ The "To sort" card on the Budget page said to add a keyword to
 repository, and the keywords that sort these lines are shop and payee
 names. The hint now points to `data/budget_rules.txt` (gitignored,
 re-read when it changes). Text only, in the three languages.
+
+## Step 3u.124 — Forgotten password, password change in Settings (2026-12-27)
+
+A forgotten password could only be reset from the shell on the backend's
+machine (`python -m app.auth set-password`), and a known one only changed
+there too.
+
+- Recovery codes: `auth_recovery_codes` table (migration `5b7e1d9a3c42`),
+  ten one-time codes per batch, 16 base32 characters (80 bits) shown as
+  `xxxx-xxxx-xxxx-xxxx`, only their SHA-256 stored. A new batch replaces
+  the old one. Made in Settings > Account (current password asked again)
+  or with `python -m app.auth recovery-codes`; `status` shows how many are
+  left, and so does `GET /api/auth/me` (`recovery_codes_left`).
+- `POST /api/auth/reset-password` (open route, "Forgot password?" on the
+  login page): username + one unused recovery code, plus the 6-digit code
+  when TOTP is on, so the recovery code alone never replaces the phone.
+  Same rules as the login: one answer for any wrong part, failures count
+  towards the same 5-try lockout, a right recovery code without the 6-digit
+  code only asks for it and costs nothing, a 6-digit code is accepted once.
+  A too-short new password is refused before anything is checked. Success
+  uses up the code, closes every session and opens a new one.
+- `POST /api/auth/change-password` and `POST /api/auth/recovery-codes`:
+  browser session only (a service token gets `auth.sessionOnly`), CSRF
+  header as for any write, current password asked again and counted as a
+  failure when wrong. Changing the password closes every other session and
+  keeps this browser logged in with a fresh cookie. The codes answer is
+  `Cache-Control: no-store`.
+- Frontend: `src/auth/ForgotPassword.tsx` on the login page, Account tab
+  in Settings (`src/components/AccountPanel.tsx`, shown only with a
+  browser session). Text in the three languages.
+
+With no recovery code made yet, a forgotten password still needs
+`set-password` on the backend's machine once.
+
+Verification: backend suite green, with new cases in `tests/test_auth.py`
+(single use, lockout shared with the login, TOTP still required, other
+sessions closed, service tokens refused, command line). Migration applied
+on a scratch database, `alembic check` clean. Frontend lint and build
+green; reset, change and new codes tried in the browser against a scratch
+backend.
